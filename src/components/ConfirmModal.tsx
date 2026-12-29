@@ -48,22 +48,22 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
                 {danger && (
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ff7d91]/15 border border-[#ff7d91]/25 text-[#ff7d91]">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--j-error-soft)] border border-[var(--j-error)]/30 text-[var(--j-error)]">
                     <AlertTriangle className="h-4 w-4" />
                   </div>
                 )}
                 <div>
-                  <h3 id="confirm-modal-title" className="text-base font-bold text-[#eef3fb]">
+                  <h3 id="confirm-modal-title" className="text-base font-bold text-[var(--j-text)]">
                     {title}
                   </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#a8b6cc]">{description}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--j-text-secondary)]">{description}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onCancel}
                 aria-label="Close"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#8b9ab0] hover:bg-white/[0.08] hover:text-[#eef3fb]"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[var(--j-text-muted)] hover:bg-[var(--j-elevated)] hover:text-[var(--j-text)]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -73,7 +73,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
               <button
                 type="button"
                 onClick={onCancel}
-                className="min-h-[44px] rounded-xl border border-white/[0.12] bg-white/[0.06] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:bg-white/[0.1] transition"
+                className="min-h-[44px] rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-4 py-2 text-sm font-semibold text-[var(--j-text)] hover:bg-[var(--j-elevated)] transition"
               >
                 {cancelLabel}
               </button>
@@ -82,8 +82,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                 onClick={onConfirm}
                 className={
                   danger
-                    ? 'min-h-[44px] rounded-xl bg-[#ff667e] px-4 py-2 text-sm font-semibold text-[#18070b] hover:bg-[#ff7d91] transition'
-                    : 'min-h-[44px] rounded-xl bg-[#47dca0] px-4 py-2 text-sm font-semibold text-[#061813] hover:bg-[#62e4b0] transition'
+                    ? 'min-h-[44px] rounded-xl bg-[var(--j-error)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--j-error)] transition'
+                    : 'min-h-[44px] rounded-xl bg-[var(--j-accent)] px-4 py-2 text-sm font-semibold text-[var(--j-accent-fg)] hover:opacity-90 transition'
                 }
               >
                 {confirmLabel}

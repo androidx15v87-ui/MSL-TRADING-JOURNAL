@@ -8,7 +8,7 @@ interface EntrySplashProps {
 
 export const EntrySplash: React.FC<EntrySplashProps> = ({
   phase,
-  durationMs = 6000,
+  durationMs = 3600,
 }) => {
   const shouldReduceMotion = useReducedMotion();
 
@@ -16,7 +16,7 @@ export const EntrySplash: React.FC<EntrySplashProps> = ({
     <motion.div
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, scale: shouldReduceMotion ? 1 : 1.015 }}
-      transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#050811] px-6 select-none overflow-hidden"
     >
       {/* Single Soft Atmospheric Bloom */}
@@ -50,7 +50,7 @@ export const EntrySplash: React.FC<EntrySplashProps> = ({
                     ? { opacity: 0 }
                     : { opacity: 0, y: -8 }
                 }
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
                 className="flex flex-col items-center gap-4"
               >
                 {/* Clean Hairline Monogram */}
@@ -77,7 +77,7 @@ export const EntrySplash: React.FC<EntrySplashProps> = ({
                     strokeWidth="1.25"
                     initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
                     animate={{ pathLength: 1 }}
-                    transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
                   />
                   <motion.path
                     d="M 14 31 L 14 17 L 24 26 L 34 17 L 34 31"
@@ -88,14 +88,14 @@ export const EntrySplash: React.FC<EntrySplashProps> = ({
                     strokeLinejoin="round"
                     initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
                     animate={{ pathLength: 1 }}
-                    transition={{ duration: 0.9, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.7, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
                   />
                 </svg>
 
                 <motion.h1
                   initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.4, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
                   className="font-display text-2xl sm:text-[28px] font-bold tracking-tight bg-gradient-to-b from-white via-[#eef3fb] to-white/70 bg-clip-text text-transparent"
                 >
                   MSL Journal
@@ -111,7 +111,7 @@ export const EntrySplash: React.FC<EntrySplashProps> = ({
                 }
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
                 className="flex flex-col items-center gap-2"
               >
                 <p className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#eef3fb] leading-snug [text-wrap:balance]">
@@ -124,7 +124,7 @@ export const EntrySplash: React.FC<EntrySplashProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* Single Whisper-Thin 6-Second Light Filament */}
+        {/* Single Whisper-Thin Light Filament */}
         <div className="mt-7 h-[1.5px] w-32 rounded-full bg-white/[0.08] overflow-hidden">
           <motion.div
             initial={{ scaleX: shouldReduceMotion ? 1 : 0 }}

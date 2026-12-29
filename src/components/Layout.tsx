@@ -15,11 +15,13 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Moon,
   Plus,
   Quote,
   RefreshCw,
   ScrollText,
   Settings,
+  Sun,
   Wallet,
   X,
 } from 'lucide-react';
@@ -43,6 +45,8 @@ interface LayoutProps {
   journalSummaries?: Map<string, JournalSummary>;
   onSelectJournal: (journalId: string) => void;
   onCreateJournal: () => void;
+  appTheme?: 'dark' | 'light';
+  onToggleAppTheme?: () => void;
   children: React.ReactNode;
 }
 
@@ -59,7 +63,7 @@ const NAV_ITEMS: {
   { id: 'models', label: 'Models & fields', shortLabel: 'Models', icon: Layers },
   { id: 'analytics', label: 'Analytics', shortLabel: 'Analytics', icon: BarChart3 },
   { id: 'playbook', label: 'Playbook', shortLabel: 'Playbook', icon: BookOpen },
-  { id: 'ai', label: 'KAIROS', shortLabel: 'KAIROS', icon: Bot },
+  { id: 'ai', label: 'J.A.R.V.I.S.', shortLabel: 'JARVIS', icon: Bot },
   { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
 ];
 
@@ -79,6 +83,8 @@ export const Layout: React.FC<LayoutProps> = ({
   journalSummaries,
   onSelectJournal,
   onCreateJournal,
+  appTheme = 'dark',
+  onToggleAppTheme,
   children,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -118,9 +124,9 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col text-[#eef3fb]">
+    <div className="min-h-dvh flex flex-col text-[var(--j-text)]">
       {/* Sticky Top Navigation Header */}
-      <header className="sticky top-0 z-30 pt-safe glass-bar border-b border-white/[0.08]">
+      <header className="sticky top-0 z-30 pt-safe glass-bar border-b border-[var(--j-border)]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Left: Brand */}
           <div className="flex items-center gap-3 min-w-0">
@@ -133,13 +139,13 @@ export const Layout: React.FC<LayoutProps> = ({
                 src="/pwa-192x192.png"
                 alt="MSL Journal"
                 referrerPolicy="no-referrer"
-                className="h-9 w-9 shrink-0 rounded-xl border border-white/15 object-cover shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+                className="h-9 w-9 shrink-0 rounded-xl border border-[var(--j-border-strong)] object-cover shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
               />
               <span className="min-w-0">
-                <span className="block font-display text-sm sm:text-base font-extrabold tracking-tight text-[#eef3fb] whitespace-nowrap">
+                <span className="block font-display text-sm sm:text-base font-extrabold tracking-tight text-[var(--j-text)] whitespace-nowrap">
                   MSL Journal
                 </span>
-                <span className="block text-[10px] sm:text-[11px] font-medium text-[#7f8fa8] truncate tabular-nums">
+                <span className="block text-[10px] sm:text-[11px] font-medium text-[var(--j-text-muted)] truncate tabular-nums">
                   {displayName ? `${displayName} · Version 11` : 'Version 11'}
                 </span>
               </span>
@@ -149,7 +155,7 @@ export const Layout: React.FC<LayoutProps> = ({
           {/* Center: Desktop Primary Navigation */}
           <nav
             aria-label="Primary navigation"
-            className="hidden xl:flex items-center gap-1 rounded-2xl bg-white/[0.035] border border-white/[0.08] p-1"
+            className="hidden xl:flex items-center gap-1 rounded-2xl bg-white/[0.035] border border-[var(--j-border)] p-1"
           >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -163,8 +169,8 @@ export const Layout: React.FC<LayoutProps> = ({
                   onFocus={item.id === 'ai' ? prewarmAIConnection : undefined}
                   className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
                     active
-                      ? 'bg-[#47dca0]/18 text-[#8df0c0] border border-[#47dca0]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                      : 'text-[#9aa8be] hover:text-[#eef3fb] hover:bg-white/[0.05] border border-transparent'
+                      ? 'bg-[var(--j-accent)]/18 text-[var(--j-accent)] border border-[var(--j-accent-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                      : 'text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-white/[0.05] border border-transparent'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -182,7 +188,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 <button
                   type="button"
                   onClick={onCreateJournal}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#111c2d] border border-[#47dca0]/40 px-3 py-1.5 text-xs font-semibold text-[#8df0c0] hover:bg-[#47dca0]/15 transition whitespace-nowrap"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-surface)] border border-[var(--j-accent-border)] px-3 py-1.5 text-xs font-semibold text-[var(--j-accent)] hover:bg-[var(--j-accent-soft)] transition whitespace-nowrap"
                 >
                   <BookMarked className="w-3.5 h-3.5 shrink-0" />
                   <span>Create journal</span>
@@ -197,14 +203,14 @@ export const Layout: React.FC<LayoutProps> = ({
                     aria-label="Switch active journal"
                     className={`min-h-[40px] max-w-[148px] sm:max-w-[210px] inline-flex items-center gap-2 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition ${
                       journalMenuOpen
-                        ? 'bg-[#17263f] border-[#47dca0]/50 text-[#eef3fb]'
-                        : 'bg-[#111c2d] border-[#23344f] text-[#dce5f4] hover:border-[#47dca0]/45'
+                        ? 'bg-[var(--j-elevated)] border-[var(--j-accent-border)] text-[var(--j-text)]'
+                        : 'bg-[var(--j-surface)] border-[var(--j-border)] text-[var(--j-text)] hover:border-[var(--j-accent-border)]'
                     }`}
                   >
-                    <BookMarked className="w-3.5 h-3.5 text-[#47dca0] shrink-0" />
+                    <BookMarked className="w-3.5 h-3.5 text-[var(--j-accent)] shrink-0" />
                     <span className="truncate">{activeJournal?.name || 'Switch journal'}</span>
                     <ChevronDown
-                      className={`w-3.5 h-3.5 text-[#8b9ab0] shrink-0 transition-transform duration-150 ${
+                      className={`w-3.5 h-3.5 text-[var(--j-text-muted)] shrink-0 transition-transform duration-150 ${
                         journalMenuOpen ? 'rotate-180' : ''
                       }`}
                     />
@@ -221,8 +227,8 @@ export const Layout: React.FC<LayoutProps> = ({
                         aria-label="Trading journals"
                         className="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl glass-modal p-2 z-50"
                       >
-                        <div className="px-2.5 py-2 flex items-center justify-between border-b border-white/[0.08]">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8b9ab0]">
+                        <div className="px-2.5 py-2 flex items-center justify-between border-b border-[var(--j-border)]">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--j-text-muted)]">
                             Switch journal ({journals.length})
                           </span>
                           <button
@@ -231,7 +237,7 @@ export const Layout: React.FC<LayoutProps> = ({
                               setJournalMenuOpen(false);
                               onCreateJournal();
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#8df0c0] hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--j-accent)] hover:underline"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>New</span>
@@ -259,15 +265,15 @@ export const Layout: React.FC<LayoutProps> = ({
                                 }}
                                 className={`w-full min-h-[46px] flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition ${
                                   isActive
-                                    ? 'bg-[#47dca0]/15 border border-[#47dca0]/40 text-[#eef3fb]'
-                                    : 'border border-transparent hover:bg-white/[0.06] text-[#cbd5e1]'
+                                    ? 'bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] text-[var(--j-text)]'
+                                    : 'border border-transparent hover:bg-[var(--j-surface)] text-[var(--j-text-secondary)]'
                                 }`}
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
                                     <span className="text-xs font-bold truncate">{j.name}</span>
                                     {j.propFirm && (
-                                      <span className="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-medium text-[#9fb2ca] truncate shrink-0">
+                                      <span className="rounded-md bg-[var(--j-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--j-text-secondary)] truncate shrink-0">
                                         {j.propFirm}
                                       </span>
                                     )}
@@ -275,8 +281,8 @@ export const Layout: React.FC<LayoutProps> = ({
                                       <span
                                         className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0 tabular-nums ${
                                           summary.targetHit
-                                            ? 'bg-[#47dca0]/20 text-[#8df0c0]'
-                                            : 'bg-[#8ebeff]/15 text-[#b9d6ff]'
+                                            ? 'bg-[var(--j-accent-soft)] text-[var(--j-accent)]'
+                                            : 'bg-[var(--j-accent-soft)] text-[var(--j-accent)]'
                                         }`}
                                       >
                                         {summary.targetHit
@@ -285,7 +291,7 @@ export const Layout: React.FC<LayoutProps> = ({
                                       </span>
                                     )}
                                   </div>
-                                  <p className="mt-0.5 font-mono text-[11px] text-[#8b9ab0] tabular-nums truncate">
+                                  <p className="mt-0.5 font-mono text-[11px] text-[var(--j-text-muted)] tabular-nums truncate">
                                     {isRMode
                                       ? `R-Mode · Net ${formatMetric(summary?.nativeNetPnL ?? 0, 'r', 'R')}`
                                       : formatMetric(equityVal, 'money', curr, {
@@ -296,21 +302,21 @@ export const Layout: React.FC<LayoutProps> = ({
                                   </p>
                                 </div>
                                 {isActive && (
-                                  <Check className="w-4 h-4 text-[#47dca0] shrink-0" />
+                                  <Check className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
                                 )}
                               </button>
                             );
                           })}
                         </div>
 
-                        <div className="mt-1.5 pt-1.5 border-t border-white/[0.08] grid grid-cols-2 gap-1.5">
+                        <div className="mt-1.5 pt-1.5 border-t border-[var(--j-border)] grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
                               setJournalMenuOpen(false);
                               onCreateJournal();
                             }}
-                            className="min-h-[38px] flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] px-2.5 py-1.5 text-xs font-semibold text-[#8df0c0] transition"
+                            className="min-h-[38px] flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-[var(--j-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--j-accent)] transition"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>New journal</span>
@@ -318,7 +324,7 @@ export const Layout: React.FC<LayoutProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSelectPage('journals')}
-                            className="min-h-[38px] flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] px-2.5 py-1.5 text-xs font-semibold text-[#b9d6ff] transition"
+                            className="min-h-[38px] flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.04] hover:bg-[var(--j-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--j-accent)] transition"
                           >
                             <Wallet className="w-3.5 h-3.5" />
                             <span>All accounts</span>
@@ -340,10 +346,26 @@ export const Layout: React.FC<LayoutProps> = ({
                 onClick={onCycleQuote}
                 title="Next trading discipline quote"
                 aria-label="Next trading discipline quote"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#111c2d] border border-[#23344f] text-[#8b9ab0] hover:text-[#8df0c0] hover:border-[#47dca0]/45 transition"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-accent)] hover:border-[var(--j-accent-border)] transition"
               >
                 <Quote className="w-4 h-4" />
               </button>
+
+              {onToggleAppTheme && (
+                <button
+                  type="button"
+                  onClick={onToggleAppTheme}
+                  title={appTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  aria-label={appTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
+                >
+                  {appTheme === 'dark' ? (
+                    <Sun className="w-4 h-4" />
+                  ) : (
+                    <Moon className="w-4 h-4" />
+                  )}
+                </button>
+              )}
 
               {user ? (
                 <button
@@ -357,25 +379,25 @@ export const Layout: React.FC<LayoutProps> = ({
                       ? 'Cloud Sync issue'
                       : `Cloud Sync · Synced (${user.email || 'Google Account'})`
                   }
-                  className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold text-[#eef3fb] transition ${
+                  className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold text-[var(--j-text)] transition ${
                     syncActive
-                      ? 'bg-[#47dca0]/10 border-[#47dca0]/45 shadow-[0_0_16px_-6px_rgba(71,220,160,0.45)]'
-                      : 'bg-[#111c2d] border-[#23344f] hover:border-[#47dca0]/45'
+                      ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] shadow-[0_0_16px_-6px_rgba(71,220,160,0.45)]'
+                      : 'bg-[var(--j-surface)] border-[var(--j-border)] hover:border-[var(--j-accent-border)]'
                   }`}
                 >
                   {syncActive ? (
                     <span className="inline-flex items-center gap-1">
-                      <Cloud className="w-3.5 h-3.5 text-[#47dca0]" />
+                      <Cloud className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                       <Loader2
-                        className="w-3 h-3 text-[#8df0c0] animate-spin motion-reduce:animate-none"
+                        className="w-3 h-3 text-[var(--j-accent)] animate-spin motion-reduce:animate-none"
                         style={{ animationDuration: '1.2s' }}
                         aria-hidden="true"
                       />
                     </span>
                   ) : cloudStatus === 'error' ? (
-                    <CloudOff className="w-3.5 h-3.5 text-[#ff7d91]" />
+                    <CloudOff className="w-3.5 h-3.5 text-[var(--j-error)]" />
                   ) : (
-                    <Cloud className="w-3.5 h-3.5 text-[#47dca0]" />
+                    <Cloud className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                   )}
                   <span className="hidden lg:inline">
                     {syncActive
@@ -390,9 +412,9 @@ export const Layout: React.FC<LayoutProps> = ({
                   type="button"
                   onClick={onSignIn}
                   disabled={authBusy}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#111c2d] border border-[#23344f] px-3 py-1.5 text-xs font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 disabled:opacity-50 transition whitespace-nowrap"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-3 py-1.5 text-xs font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] disabled:opacity-50 transition whitespace-nowrap"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-[#47dca0]" />
+                  <LogIn className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                   <span>{authBusy ? 'Signing in…' : 'Sign in'}</span>
                 </button>
               )}
@@ -402,7 +424,7 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={onOpenTradeModal}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#47dca0] px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold text-[#051612] hover:bg-[#62e4b0] active:scale-[0.98] transition whitespace-nowrap"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-accent)] px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 active:scale-[0.98] transition whitespace-nowrap"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span className="hidden sm:inline">Log trade</span>
@@ -424,8 +446,8 @@ export const Layout: React.FC<LayoutProps> = ({
                 onMouseEnter={item.id === 'ai' ? prewarmAIConnection : undefined}
                 className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#47dca0]/18 text-[#8df0c0] border border-[#47dca0]/35'
-                    : 'text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.05] border border-transparent'
+                    ? 'bg-[var(--j-accent)]/18 text-[var(--j-accent)] border border-[var(--j-accent-border)]'
+                    : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-white/[0.05] border border-transparent'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -444,7 +466,7 @@ export const Layout: React.FC<LayoutProps> = ({
       {/* Mobile Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t border-white/[0.08] pb-safe"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 glass-bar border-t border-[var(--j-border)] pb-safe"
       >
         <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
           {MOBILE_PRIMARY_TABS.map((tabId) => {
@@ -458,7 +480,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 onClick={() => handleSelectPage(tabId)}
                 onTouchStart={tabId === 'ai' ? prewarmAIConnection : undefined}
                 className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition ${
-                  active ? 'text-[#8df0c0]' : 'text-[#7f8fa8] hover:text-[#eef3fb]'
+                  active ? 'text-[var(--j-accent)]' : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                 }`}
               >
                 <Icon className="w-5 h-5" />
@@ -474,7 +496,7 @@ export const Layout: React.FC<LayoutProps> = ({
             onClick={() => setMoreOpen(true)}
             aria-expanded={moreOpen}
             className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition ${
-              isMoreActive || moreOpen ? 'text-[#8df0c0]' : 'text-[#7f8fa8] hover:text-[#eef3fb]'
+              isMoreActive || moreOpen ? 'text-[var(--j-accent)]' : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
             }`}
           >
             <Menu className="w-5 h-5" />
@@ -506,16 +528,16 @@ export const Layout: React.FC<LayoutProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15" />
-              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--j-border)]">
                 <div>
-                  <p className="font-display text-sm font-bold text-[#eef3fb]">Workspace menu</p>
-                  <p className="text-xs text-[#8b9ab0]">Calendar, analytics, playbook, models &amp; settings</p>
+                  <p className="font-display text-sm font-bold text-[var(--j-text)]">Workspace menu</p>
+                  <p className="text-xs text-[var(--j-text-muted)]">Calendar, analytics, playbook, models &amp; settings</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMoreOpen(false)}
                   aria-label="Close menu"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8b9ab0] hover:text-[#eef3fb]"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[var(--j-text-muted)] hover:text-[var(--j-text)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -533,8 +555,8 @@ export const Layout: React.FC<LayoutProps> = ({
                       onClick={() => handleSelectPage(tabId)}
                       className={`w-full min-h-[48px] flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
                         active
-                          ? 'bg-[#47dca0]/15 border border-[#47dca0]/40 text-[#8df0c0]'
-                          : 'bg-white/[0.03] border border-white/[0.08] text-[#dce5f4] hover:bg-white/[0.06]'
+                          ? 'bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                          : 'bg-white/[0.03] border border-[var(--j-border)] text-[var(--j-text)] hover:bg-[var(--j-surface)]'
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -544,16 +566,36 @@ export const Layout: React.FC<LayoutProps> = ({
                 })}
               </div>
 
-              <div className="py-3 border-t border-white/[0.08] space-y-2.5">
+              <div className="py-3 border-t border-[var(--j-border)] space-y-2.5">
+                {onToggleAppTheme && (
+                  <button
+                    type="button"
+                    onClick={onToggleAppTheme}
+                    className="w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl glass-subcard px-4 py-2.5 text-sm font-semibold text-[var(--j-text)]"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      {appTheme === 'dark' ? (
+                        <Sun className="w-4 h-4 text-[var(--j-warning)]" />
+                      ) : (
+                        <Moon className="w-4 h-4 text-[var(--j-accent)]" />
+                      )}
+                      <span>Appearance</span>
+                    </span>
+                    <span className="text-xs font-medium text-[var(--j-text-muted)]">
+                      {appTheme === 'dark' ? 'Obsidian Dark' : 'Crisp Light'}
+                    </span>
+                  </button>
+                )}
+
                 <PWAInstallButton variant="full" onInstalled={() => setMoreOpen(false)} />
 
                 {user ? (
                   <div className="rounded-xl glass-subcard p-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#eef3fb] truncate">
+                      <p className="text-xs font-bold text-[var(--j-text)] truncate">
                         {user.displayName || user.email || 'Google Account'}
                       </p>
-                      <p className="text-[11px] text-[#8b9ab0]">
+                      <p className="text-[11px] text-[var(--j-text-muted)]">
                         {syncActive
                           ? 'Syncing Cloud Firestore…'
                           : cloudStatus === 'error'
@@ -568,7 +610,7 @@ export const Layout: React.FC<LayoutProps> = ({
                         onSignOut();
                       }}
                       disabled={authBusy}
-                      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#ff7d91]/35 bg-[#ff7d91]/10 px-3 py-1.5 text-xs font-semibold text-[#ff7d91]"
+                      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--j-error)]/35 bg-[var(--j-error-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--j-error)]"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       <span>Sign out</span>
@@ -582,9 +624,9 @@ export const Layout: React.FC<LayoutProps> = ({
                       onSignIn();
                     }}
                     disabled={authBusy}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] border border-white/[0.12] px-4 py-2.5 text-sm font-semibold text-[#eef3fb]"
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border-strong)] px-4 py-2.5 text-sm font-semibold text-[var(--j-text)]"
                   >
-                    <LogIn className="w-4 h-4 text-[#47dca0]" />
+                    <LogIn className="w-4 h-4 text-[var(--j-accent)]" />
                     <span>{authBusy ? 'Signing in…' : 'Sign in with Google'}</span>
                   </button>
                 )}

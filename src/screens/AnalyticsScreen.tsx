@@ -1,15 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Area,
-  AreaChart,
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  Loader2,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import {
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
+import { generateWeeklyDebrief } from '../lib/aiClient';
 import {
+  calculateChecklistAdherenceSummary,
   calculateStats,
   formatDate,
   formatMetric,
@@ -22,22 +34,35 @@ import {
   groupPerformanceByWeekday,
   normalizeMetricUnit,
 } from '../lib/calculations';
-import type { JournalSettings, MetricUnit, Trade } from '../types/journal';
+import type {
+  JournalSettings,
+  MetricUnit,
+  Trade,
+  WeeklyDebriefReport,
+} from '../types/journal';
 
 interface AnalyticsScreenProps {
   trades: Trade[];
   settings?: JournalSettings;
   activeJournalName?: string;
   onSelectTrade: (trade: Trade) => void;
+  onOpenJarvisWithPrompt?: (prompt: string) => void;
 }
+
+type DebriefWindow = 7 | 30;
 
 export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
   trades,
   settings,
   activeJournalName,
   onSelectTrade,
+  onOpenJarvisWithPrompt,
 }) => {
   const [selectedUnit, setSelectedUnit] = useState<MetricUnit | undefined>(undefined);
+  const [debriefWindow, setDebriefWindow] = useState<DebriefWindow>(7);
+  const [debrief, setDebrief] = useState<WeeklyDebriefReport | null>(null);
+  const [debriefLoading, setDebriefLoading] = useState(false);
+  const [debriefError, setDebriefError] = useState<string | null>(null);
 
   const stats = useMemo(
     () =>
@@ -74,6 +99,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
     () => getMostProfitableWeekday(byWeekday),
     [byWeekday]
   );
+  const adherence = useMemo(
+    () => calculateChecklistAdherenceSummary(trades),
+    [trades]
+  );
 
   const recentTrades = useMemo(() => {
     const unitMatched = unitFilter
@@ -85,36 +114,130 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
       .reverse();
   }, [trades, unitFilter]);
 
-  const equityPoints = useMemo(() => {
+  const dailyBars = useMemo(() => {
+    const map = new Map<string, { dateKey: string; label: string; netR: number; count: number; wins: number; losses: number }>();
     const executed = trades.filter((t) => {
       if (t.result === 'Missed') return false;
       if (unitFilter && normalizeMetricUnit(t.pnlUnit, 'r') !== unitFilter) return false;
       return true;
     });
-    const ordered = [...executed].sort((a, b) => a.date.localeCompare(b.date));
-    let running = 0;
-    return ordered.map((t, index) => {
-      running = Math.round((running + Number(t.r || 0)) * 100) / 100;
-      return {
-        index: index + 1,
-        label: `#${index + 1}`,
-        equityR: running,
-        tradeR: Number(t.r || 0),
-        pair: t.pair,
-        date: t.date,
-        result: t.result,
+    for (const t of executed) {
+      const dateKey = String(t.date || '').slice(0, 10);
+      if (!dateKey) continue;
+      const cur = map.get(dateKey) || {
+        dateKey,
+        label: formatDate(t.date, { day: 'numeric', month: 'short' }),
+        netR: 0,
+        count: 0,
+        wins: 0,
+        losses: 0,
       };
-    });
+      cur.netR = Math.round((cur.netR + Number(t.r || 0)) * 100) / 100;
+      cur.count += 1;
+      if (t.result === 'Win') cur.wins += 1;
+      else if (t.result === 'Loss') cur.losses += 1;
+      map.set(dateKey, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+      .slice(-14);
   }, [trades, unitFilter]);
+
+  const debriefPeriodTrades = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setHours(0, 0, 0, 0);
+    cutoff.setDate(cutoff.getDate() - (debriefWindow - 1));
+    const cutoffMs = cutoff.getTime();
+    return trades.filter((t) => {
+      const ms = new Date(t.date).getTime();
+      if (!Number.isFinite(ms)) return false;
+      if (unitFilter && normalizeMetricUnit(t.pnlUnit, 'r') !== unitFilter) return false;
+      return ms >= cutoffMs;
+    });
+  }, [trades, debriefWindow, unitFilter]);
+
+  const debriefPeriodStats = useMemo(
+    () =>
+      calculateStats(debriefPeriodTrades, {
+        unit: activeUnit,
+        defaultUnit: settings?.defaultPnlUnit,
+        defaultCurrency: settings?.currency,
+      }),
+    [debriefPeriodTrades, activeUnit, settings?.defaultPnlUnit, settings?.currency]
+  );
+
+  const handleGenerateDebrief = async () => {
+    setDebriefError(null);
+    const label = debriefWindow === 7 ? 'Last 7 days' : 'Last 30 days';
+    const sourceTrades = debriefPeriodTrades.length > 0 ? debriefPeriodTrades : trades.slice(0, 20);
+    const effectiveLabel =
+      debriefPeriodTrades.length > 0 ? label : `Recent ${sourceTrades.length} trades`;
+
+    if (sourceTrades.length === 0) {
+      setDebriefError('Log at least one trade before generating a debrief.');
+      return;
+    }
+
+    const effectiveStats =
+      debriefPeriodTrades.length > 0
+        ? debriefPeriodStats
+        : calculateStats(sourceTrades, {
+            unit: activeUnit,
+            defaultUnit: settings?.defaultPnlUnit,
+            defaultCurrency: settings?.currency,
+          });
+
+    setDebriefLoading(true);
+    try {
+      const report = await generateWeeklyDebrief({
+        periodLabel: effectiveLabel,
+        unit: unitShort,
+        journalName: activeJournalName,
+        summary: {
+          executedTrades: effectiveStats.totalTrades,
+          missedTrades: effectiveStats.missed.length,
+          netPnl: effectiveStats.netR,
+          winRatePercent: Math.round(effectiveStats.winRate),
+          profitFactor:
+            effectiveStats.profitFactor === Infinity
+              ? 'Infinity'
+              : Number(effectiveStats.profitFactor.toFixed(2)),
+          expectancy: Number(effectiveStats.expectancy.toFixed(2)),
+          maxDrawdown: Number(effectiveStats.maxDrawdownR.toFixed(2)),
+          avgWinner: Number(effectiveStats.avgWinner.toFixed(2)),
+          avgLoser: Number(effectiveStats.avgLoser.toFixed(2)),
+          bestSession: effectiveStats.bestSession?.name || null,
+        },
+        trades: [...sourceTrades]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .slice(0, 40)
+          .map((t) => ({
+            date: t.date,
+            pair: t.pair,
+            direction: t.direction,
+            setup: t.setup,
+            session: t.session,
+            result: t.result,
+            r: Number(t.r || 0),
+            tags: t.tags,
+            notes: t.notes,
+          })),
+      });
+      setDebrief(report);
+    } catch (err) {
+      setDebriefError(
+        err instanceof Error ? err.message : 'Unable to generate debrief right now.'
+      );
+    } finally {
+      setDebriefLoading(false);
+    }
+  };
 
   const maxSetupAbs = Math.max(0.1, ...bySetup.map((x) => Math.abs(x.netR)));
   const maxSessionAbs = Math.max(0.1, ...bySession.map((x) => Math.abs(x.netR)));
   const maxTagAbs = Math.max(0.1, ...byTag.map((x) => Math.abs(x.netR)));
   const maxWeekdayAbs = Math.max(0.1, ...byWeekday.map((x) => Math.abs(x.netR)));
   const maxRecentAbs = Math.max(1, ...recentTrades.map((t) => Math.abs(Number(t.r || 0))));
-
-  const finalEquityR =
-    equityPoints.length > 0 ? equityPoints[equityPoints.length - 1].equityR : 0;
 
   const streakLabel =
     stats.currentStreak.type === 'Win'
@@ -123,16 +246,25 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
       ? `${stats.currentStreak.count}L`
       : '—';
 
+  const verdictColor =
+    debrief?.verdict === 'Strong edge'
+      ? 'text-[var(--j-success)] bg-[var(--j-success-soft)] border-[var(--j-success)]/30'
+      : debrief?.verdict === 'Needs reset'
+      ? 'text-[var(--j-error)] bg-[var(--j-error-soft)] border-[var(--j-error)]/30'
+      : 'text-[var(--j-warning)] bg-[var(--j-warning-soft)] border-[var(--j-warning)]/30';
+
   return (
     <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#8df0c0]">Evidence &amp; edge</p>
-          <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[#eef3fb]">
+          <p className="text-xs font-medium text-[var(--j-text-muted)] uppercase tracking-[0.14em]">
+            Evidence &amp; edge
+          </p>
+          <h2 className="mt-1 font-display text-2xl font-extrabold text-[var(--j-text)]">
             Performance analytics
           </h2>
-          <p className="mt-1 text-sm text-[#8b9ab0]">
+          <p className="mt-1 text-sm text-[var(--j-text-secondary)]">
             {activeJournalName
               ? `Computed from executed trades inside ${activeJournalName}.`
               : 'Computed directly from executed trades.'}
@@ -147,10 +279,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
                 type="button"
                 onClick={() => setSelectedUnit(item.unit)}
                 title={getUnitLongLabel(item.unit, item.currency)}
-                className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold border transition tabular-nums ${
+                className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold border transition tabular-nums ${
                   item.unit === activeUnit
-                    ? 'bg-[#47dca0]/18 border-[#47dca0]/45 text-[#8df0c0]'
-                    : 'bg-[#111c2d] border-[#23344f] text-[#8b9ab0] hover:text-[#eef3fb]'
+                    ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-text)]'
+                    : 'bg-[var(--j-surface)] border-[var(--j-border)] text-[var(--j-text-secondary)] hover:text-[var(--j-text)]'
                 }`}
               >
                 {getUnitShortLabel(item.unit, item.currency)} · {item.count}
@@ -160,18 +292,163 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
         )}
       </div>
 
+      {/* One-Tap Weekly J.A.R.V.I.S. Performance Debrief */}
+      <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--j-accent)]" />
+              <h3 className="font-display text-base font-bold text-[var(--j-text)]">
+                J.A.R.V.I.S. Performance Debrief
+              </h3>
+            </div>
+            <p className="text-xs text-[var(--j-text-secondary)]">
+              One-tap review of your edge, execution leaks, and next-week focus.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              role="group"
+              aria-label="Debrief window"
+              className="inline-flex rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] p-0.5"
+            >
+              {([7, 30] as DebriefWindow[]).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setDebriefWindow(days)}
+                  className={`min-h-[32px] rounded-lg px-2.5 text-xs font-semibold transition ${
+                    debriefWindow === days
+                      ? 'bg-[var(--j-elevated)] text-[var(--j-text)] border border-[var(--j-border-strong)]'
+                      : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)] border border-transparent'
+                  }`}
+                >
+                  {days}d
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleGenerateDebrief()}
+              disabled={debriefLoading || trades.length === 0}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-accent)] px-3.5 text-xs font-semibold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-45 transition"
+            >
+              {debriefLoading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Analyzing…</span>
+                </>
+              ) : (
+                <span>{debrief ? 'Refresh debrief' : 'Run debrief'}</span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {debriefError && (
+          <p className="rounded-xl border border-[var(--j-error)]/30 bg-[var(--j-error-soft)] px-3.5 py-2.5 text-xs text-[var(--j-error)]">
+            {debriefError}
+          </p>
+        )}
+
+        {debrief && (
+          <div className="pt-3 border-t border-[var(--j-border)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${verdictColor}`}
+                  >
+                    {debrief.verdict}
+                  </span>
+                  <span className="text-[11px] text-[var(--j-text-muted)]">
+                    {debrief.periodLabel}
+                  </span>
+                </div>
+                <p className="text-sm font-semibold text-[var(--j-text)] leading-snug">
+                  {debrief.headline}
+                </p>
+              </div>
+
+              {onOpenJarvisWithPrompt && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenJarvisWithPrompt(
+                      `Let's go deeper on my ${debrief.periodLabel} debrief.\nVerdict: ${debrief.verdict}\nSummary: ${debrief.summary}\nBest edge: ${debrief.bestEdge}\nTop leak: ${debrief.topLeak}\nHelp me turn this into concrete rules for next week.`
+                    )
+                  }
+                  className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3 text-xs font-medium text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition shrink-0"
+                >
+                  <span>Discuss</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <p className="text-xs sm:text-sm text-[var(--j-text-secondary)] leading-relaxed">
+              {debrief.summary}
+            </p>
+
+            {debrief.riskAlert && (
+              <div className="rounded-xl border border-[var(--j-warning)]/30 bg-[var(--j-warning-soft)] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[var(--j-warning)]">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{debrief.riskAlert}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] p-3.5 space-y-1">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--j-success)] uppercase tracking-wider">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Strongest edge</span>
+                </p>
+                <p className="text-xs text-[var(--j-text-secondary)] leading-relaxed">
+                  {debrief.bestEdge}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] p-3.5 space-y-1">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--j-error)] uppercase tracking-wider">
+                  <TrendingDown className="w-3.5 h-3.5" />
+                  <span>Primary leak</span>
+                </p>
+                <p className="text-xs text-[var(--j-text-secondary)] leading-relaxed">
+                  {debrief.topLeak}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] p-3.5 space-y-2">
+              <p className="text-[11px] font-semibold text-[var(--j-text-muted)] uppercase tracking-wider">
+                Action plan for next session
+              </p>
+              <ul className="space-y-1.5">
+                {debrief.actionPlan.map((step, i) => (
+                  <li key={i} className="flex items-start gap-2 text-xs text-[var(--j-text)]">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--j-accent)] shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+      </article>
+
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <article className="rounded-2xl liquid-glass p-5">
-          <p className="text-xs font-medium text-[#8b9ab0]">Total Net P&amp;L</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 sm:p-5">
+          <p className="text-xs font-medium text-[var(--j-text-muted)]">Total net</p>
           <p
             className={`mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums ${
-              stats.netR < 0 ? 'text-[#ff7d91]' : 'text-[#47dca0]'
+              stats.netR < 0 ? 'text-[var(--j-error)]' : 'text-[var(--j-success)]'
             }`}
           >
             {formatMetric(stats.netR, activeUnit, activeCurrency)}
           </p>
-          <p className="mt-1.5 text-xs text-[#7f8fa8] tabular-nums">
+          <p className="mt-1.5 text-xs text-[var(--j-text-muted)] tabular-nums">
             {formatMetric(stats.grossWin, activeUnit, activeCurrency, {
               decimals: activeUnit === 'money' ? 0 : 1,
             })}{' '}
@@ -183,121 +460,157 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
           </p>
         </article>
 
-        <article className="rounded-2xl glass-card p-5">
-          <p className="text-xs font-medium text-[#8b9ab0]">Win rate</p>
-          <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[#eef3fb]">
+        <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 sm:p-5">
+          <p className="text-xs font-medium text-[var(--j-text-muted)]">Win rate</p>
+          <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[var(--j-text)]">
             {stats.totalTrades > 0 ? `${Math.round(stats.winRate)}%` : '—'}
           </p>
-          <p className="mt-1.5 text-xs text-[#7f8fa8] tabular-nums">
+          <p className="mt-1.5 text-xs text-[var(--j-text-muted)] tabular-nums">
             {stats.totalTrades} executed
             {stats.missed.length > 0 ? ` · ${stats.missed.length} missed` : ''}
           </p>
         </article>
 
-        <article className="rounded-2xl glass-card p-5">
-          <p className="text-xs font-medium text-[#8b9ab0]">Profit factor</p>
-          <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[#eef3fb]">
+        <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 sm:p-5">
+          <p className="text-xs font-medium text-[var(--j-text-muted)]">Profit factor</p>
+          <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[var(--j-text)]">
             {stats.totalTrades > 0
               ? stats.profitFactor === Infinity
                 ? '∞'
                 : stats.profitFactor.toFixed(2)
               : '—'}
           </p>
-          <p className="mt-1.5 text-xs text-[#7f8fa8] tabular-nums">
-            Expectancy {formatMetric(stats.expectancy, activeUnit, activeCurrency)}
+          <p className="mt-1.5 text-xs text-[var(--j-text-muted)] tabular-nums">
+            Exp {formatMetric(stats.expectancy, activeUnit, activeCurrency)}
           </p>
         </article>
 
-        <article className="rounded-2xl glass-card p-5">
-          <p className="text-xs font-medium text-[#8b9ab0]">Max drawdown</p>
-          <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[#ff7d91]">
+        <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 sm:p-5">
+          <p className="text-xs font-medium text-[var(--j-text-muted)]">Max drawdown</p>
+          <p className="mt-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums text-[var(--j-error)]">
             {stats.totalTrades > 0
               ? formatMetric(-stats.maxDrawdownR, activeUnit, activeCurrency)
               : '—'}
           </p>
-          <p className="mt-1.5 text-xs text-[#7f8fa8] tabular-nums">
+          <p className="mt-1.5 text-xs text-[var(--j-text-muted)] tabular-nums">
             Streak {streakLabel} · Best {stats.bestWinStreak}W
           </p>
         </article>
       </div>
 
       {/* Secondary Edge Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-xl glass-subcard px-4 py-3">
-          <p className="text-[11px] text-[#7f8fa8]">Average winner</p>
-          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#47dca0]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Average winner</p>
+          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[var(--j-success)]">
             {formatMetric(stats.avgWinner, activeUnit, activeCurrency)}
           </p>
         </div>
-        <div className="rounded-xl glass-subcard px-4 py-3">
-          <p className="text-[11px] text-[#7f8fa8]">Average loser</p>
-          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#ff7d91]">
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Average loser</p>
+          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[var(--j-error)]">
             {formatMetric(stats.avgLoser, activeUnit, activeCurrency)}
           </p>
         </div>
-        <div className="rounded-xl glass-subcard px-4 py-3">
-          <p className="text-[11px] text-[#7f8fa8]">Best single trade</p>
-          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#eef3fb]">
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Best single trade</p>
+          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[var(--j-text)]">
             {stats.totalTrades > 0
               ? formatMetric(stats.bestTradeR, activeUnit, activeCurrency)
               : '—'}
           </p>
         </div>
-        <div className="rounded-xl glass-subcard px-4 py-3">
-          <p className="text-[11px] text-[#7f8fa8]">Top session</p>
-          <p className="mt-1 text-base font-bold text-[#8df0c0] truncate">
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Top session</p>
+          <p className="mt-1 text-base font-bold text-[var(--j-text)] truncate">
             {stats.bestSession ? stats.bestSession.name : '—'}
           </p>
         </div>
       </div>
 
-      {/* Equity Curve */}
-      {equityPoints.length >= 2 && (
-        <article className="rounded-2xl glass-card p-5">
-          <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+      {/* MSL Checklist Adherence Summary */}
+      {adherence.scoredTradesCount > 0 && (
+        <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--j-border)]">
             <div>
-              <p className="text-xs font-medium text-[#8df0c0]">Cumulative curve</p>
-              <h3 className="text-base font-bold text-[#eef3fb]">Equity progression ({unitShort})</h3>
+              <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+                Discipline score
+              </p>
+              <h3 className="text-base font-bold text-[var(--j-text)]">
+                MSL checklist adherence
+              </h3>
             </div>
-            <span
-              className={`font-mono text-sm font-bold tabular-nums ${
-                finalEquityR < 0 ? 'text-[#ff7d91]' : 'text-[#47dca0]'
-              }`}
-            >
-              {formatMetric(finalEquityR, activeUnit, activeCurrency)}
+            <span className="font-mono text-xl font-bold tabular-nums text-[var(--j-accent)]">
+              {adherence.averagePct}% avg
             </span>
           </div>
 
-          <div className="mt-4 h-60 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-3.5 py-2.5">
+              <p className="text-[11px] text-[var(--j-text-muted)]">Scored trades</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--j-text)]">
+                {adherence.scoredTradesCount}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--j-success)]/30 bg-[var(--j-success-soft)] px-3.5 py-2.5">
+              <p className="text-[11px] text-[var(--j-success)]">High adherence (≥80%)</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--j-text)]">
+                {adherence.highAdherenceWinRate !== null ? `${adherence.highAdherenceWinRate}% WR` : '—'}{' '}
+                <span className="text-xs font-normal text-[var(--j-text-muted)]">
+                  ({adherence.highAdherenceCount})
+                </span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--j-warning)]/30 bg-[var(--j-warning-soft)] px-3.5 py-2.5">
+              <p className="text-[11px] text-[var(--j-warning)]">Below 80% adherence</p>
+              <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-[var(--j-text)]">
+                {adherence.lowAdherenceWinRate !== null ? `${adherence.lowAdherenceWinRate}% WR` : '—'}{' '}
+                <span className="text-xs font-normal text-[var(--j-text-muted)]">
+                  ({adherence.lowAdherenceCount})
+                </span>
+              </p>
+            </div>
+          </div>
+        </article>
+      )}
+
+      {/* Daily Net Bar Breakdown (replaces cumulative equity curve) */}
+      {dailyBars.length > 0 && (
+        <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
+            <div>
+              <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+                Daily net
+              </p>
+              <h3 className="text-base font-bold text-[var(--j-text)]">
+                Recent trading days ({unitShort})
+              </h3>
+            </div>
+            <span className="text-xs text-[var(--j-text-muted)] tabular-nums">
+              {dailyBars.length} active {dailyBars.length === 1 ? 'day' : 'days'}
+            </span>
+          </div>
+
+          <div className="mt-4 h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={equityPoints} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="analyticsEqFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stopColor={finalEquityR < 0 ? '#ff7d91' : '#47dca0'}
-                      stopOpacity={0.32}
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor={finalEquityR < 0 ? '#ff7d91' : '#47dca0'}
-                      stopOpacity={0}
-                    />
-                  </linearGradient>
-                </defs>
+              <BarChart data={dailyBars} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid
-                  stroke="rgba(255,255,255,0.06)"
+                  stroke="var(--j-border)"
                   strokeDasharray="3 3"
                   vertical={false}
                 />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: '#8b9ab0', fontSize: 11 }}
-                  axisLine={{ stroke: 'rgba(255,255,255,0.1)' }}
+                  tick={{ fill: 'var(--j-text-muted)', fontSize: 11 }}
+                  axisLine={{ stroke: 'var(--j-border)' }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: '#8b9ab0', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tick={{
+                    fill: 'var(--j-text-muted)',
+                    fontSize: 11,
+                    fontFamily: 'JetBrains Mono',
+                  }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v: number) =>
@@ -306,233 +619,175 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
                     })
                   }
                 />
-                <ReferenceLine y={0} stroke="rgba(255,255,255,0.16)" />
+                <ReferenceLine y={0} stroke="var(--j-border-strong)" />
                 <Tooltip
+                  cursor={{ fill: 'var(--j-surface)', opacity: 0.55 }}
                   content={({ active, payload }) => {
                     if (!active || !payload || payload.length === 0) return null;
-                    const pt = payload[0].payload as (typeof equityPoints)[number];
+                    const pt = payload[0].payload as (typeof dailyBars)[number];
                     return (
-                      <div className="rounded-xl glass-modal px-3.5 py-2.5 text-xs space-y-1">
-                        <p className="font-bold text-[#eef3fb]">
-                          Trade #{pt.index} · {pt.pair}
+                      <div className="rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-elevated)] px-3.5 py-2.5 text-xs space-y-1 shadow-lg">
+                        <p className="font-bold text-[var(--j-text)]">{pt.label}</p>
+                        <p
+                          className={`font-mono font-bold tabular-nums ${
+                            pt.netR < 0 ? 'text-[var(--j-error)]' : 'text-[var(--j-success)]'
+                          }`}
+                        >
+                          {formatMetric(pt.netR, activeUnit, activeCurrency)}
                         </p>
-                        <p className="text-[#8b9ab0]">{formatDate(pt.date)}</p>
-                        <p className="text-[#9aa8be] tabular-nums">
-                          Trade:{' '}
-                          <span
-                            className={`font-mono font-bold ${
-                              pt.tradeR < 0 ? 'text-[#ff7d91]' : 'text-[#47dca0]'
-                            }`}
-                          >
-                            {formatMetric(pt.tradeR, activeUnit, activeCurrency)}
-                          </span>
-                        </p>
-                        <p className="text-[#9aa8be] tabular-nums">
-                          Cumulative:{' '}
-                          <span className="font-mono font-bold text-[#8ebeff]">
-                            {formatMetric(pt.equityR, activeUnit, activeCurrency)}
-                          </span>
+                        <p className="text-[var(--j-text-muted)] tabular-nums">
+                          {pt.count} trades · {pt.wins}W / {pt.losses}L
                         </p>
                       </div>
                     );
                   }}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="equityR"
-                  stroke={finalEquityR < 0 ? '#ff7d91' : '#47dca0'}
-                  strokeWidth={2.2}
-                  fill="url(#analyticsEqFill)"
-                  animationDuration={260}
-                  dot={{ r: 2.8, fill: finalEquityR < 0 ? '#ff7d91' : '#8df0c0', strokeWidth: 0 }}
-                  activeDot={{ r: 5, fill: '#eef3fb' }}
-                />
-              </AreaChart>
+                <Bar dataKey="netR" radius={[6, 6, 0, 0]} maxBarSize={36}>
+                  {dailyBars.map((entry) => (
+                    <Cell
+                      key={entry.dateKey}
+                      fill={
+                        entry.netR < 0
+                          ? 'var(--j-error)'
+                          : entry.netR > 0
+                          ? 'var(--j-success)'
+                          : 'var(--j-text-muted)'
+                      }
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </article>
       )}
 
       {/* Breakdown by Setup, Session, and Label */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <article className="rounded-2xl glass-card p-5 space-y-4">
-          <div className="pb-3 border-b border-white/[0.08]">
-            <p className="text-xs font-medium text-[#8df0c0]">Strategy edge</p>
-            <h3 className="text-base font-bold text-[#eef3fb]">By setup ({unitShort})</h3>
-          </div>
-          <div className="space-y-3.5">
-            {bySetup.length === 0 ? (
-              <p className="text-sm text-[#8b9ab0]">Log trades to see setup breakdown.</p>
-            ) : (
-              bySetup.map((item) => {
-                const pct = Math.min(100, (Math.abs(item.netR) / maxSetupAbs) * 100);
-                const negative = item.netR < 0;
-                return (
-                  <div key={item.label} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#eef3fb]">
-                        {item.label}{' '}
-                        <span className="text-[#7f8fa8] font-normal tabular-nums">
-                          ({item.count} · {Math.round(item.winRate)}% WR)
-                        </span>
-                      </span>
-                      <span
-                        className={`font-mono font-bold tabular-nums ${
-                          negative ? 'text-[#ff7d91]' : 'text-[#47dca0]'
-                        }`}
-                      >
-                        {formatMetric(item.netR, activeUnit, activeCurrency)}
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          negative ? 'bg-[#ff7d91]' : 'bg-[#47dca0]'
-                        }`}
-                        style={{ width: `${Math.max(4, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </article>
-
-        <article className="rounded-2xl glass-card p-5 space-y-4">
-          <div className="pb-3 border-b border-white/[0.08]">
-            <p className="text-xs font-medium text-[#8ebeff]">Timing windows</p>
-            <h3 className="text-base font-bold text-[#eef3fb]">By session ({unitShort})</h3>
-          </div>
-          <div className="space-y-3.5">
-            {bySession.length === 0 ? (
-              <p className="text-sm text-[#8b9ab0]">Log trades to see session breakdown.</p>
-            ) : (
-              bySession.map((item) => {
-                const pct = Math.min(100, (Math.abs(item.netR) / maxSessionAbs) * 100);
-                const negative = item.netR < 0;
-                return (
-                  <div key={item.label} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#eef3fb]">
-                        {item.label}{' '}
-                        <span className="text-[#7f8fa8] font-normal tabular-nums">
-                          ({item.count} · {Math.round(item.winRate)}% WR)
-                        </span>
-                      </span>
-                      <span
-                        className={`font-mono font-bold tabular-nums ${
-                          negative ? 'text-[#ff7d91]' : 'text-[#47dca0]'
-                        }`}
-                      >
-                        {formatMetric(item.netR, activeUnit, activeCurrency)}
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          negative ? 'bg-[#ff7d91]' : 'bg-[#47dca0]'
-                        }`}
-                        style={{ width: `${Math.max(4, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </article>
-
-        <article className="rounded-2xl glass-card p-5 space-y-4">
-          <div className="pb-3 border-b border-white/[0.08]">
-            <p className="text-xs font-medium text-[#8df0c0]">Execution habits</p>
-            <h3 className="text-base font-bold text-[#eef3fb]">By label</h3>
-          </div>
-          <div className="space-y-3.5">
-            {byTag.length === 0 ? (
-              <p className="text-xs leading-relaxed text-[#8b9ab0]">
-                Add labels like Patient, A+ Setup, or FOMO when logging trades to reveal behavioral habits.
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {[
+          {
+            eyebrow: 'Strategy edge',
+            title: `By setup (${unitShort})`,
+            empty: 'Log trades to see setup breakdown.',
+            items: bySetup,
+            maxAbs: maxSetupAbs,
+            prefix: '',
+          },
+          {
+            eyebrow: 'Timing windows',
+            title: `By session (${unitShort})`,
+            empty: 'Log trades to see session breakdown.',
+            items: bySession,
+            maxAbs: maxSessionAbs,
+            prefix: '',
+          },
+          {
+            eyebrow: 'Execution habits',
+            title: 'By label',
+            empty: 'Add labels like Patient, A+ Setup, or FOMO when logging trades.',
+            items: byTag,
+            maxAbs: maxTagAbs,
+            prefix: '#',
+          },
+        ].map((group) => (
+          <article
+            key={group.title}
+            className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-4"
+          >
+            <div className="pb-3 border-b border-[var(--j-border)]">
+              <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+                {group.eyebrow}
               </p>
-            ) : (
-              byTag.map((item) => {
-                const pct = Math.min(100, (Math.abs(item.netR) / maxTagAbs) * 100);
-                const negative = item.netR < 0;
-                return (
-                  <div key={item.label} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-semibold text-[#eef3fb] truncate">
-                        #{item.label}{' '}
-                        <span className="text-[#7f8fa8] font-normal tabular-nums">
-                          ({item.count} · {Math.round(item.winRate)}% WR)
+              <h3 className="text-base font-bold text-[var(--j-text)]">{group.title}</h3>
+            </div>
+            <div className="space-y-3.5">
+              {group.items.length === 0 ? (
+                <p className="text-xs leading-relaxed text-[var(--j-text-muted)]">
+                  {group.empty}
+                </p>
+              ) : (
+                group.items.map((item) => {
+                  const pct = Math.min(100, (Math.abs(item.netR) / group.maxAbs) * 100);
+                  const negative = item.netR < 0;
+                  return (
+                    <div key={item.label} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-semibold text-[var(--j-text)] truncate">
+                          {group.prefix}
+                          {item.label}{' '}
+                          <span className="text-[var(--j-text-muted)] font-normal tabular-nums">
+                            ({item.count} · {Math.round(item.winRate)}%)
+                          </span>
                         </span>
-                      </span>
-                      <span
-                        className={`font-mono font-bold tabular-nums shrink-0 ${
-                          negative ? 'text-[#ff7d91]' : 'text-[#47dca0]'
-                        }`}
-                      >
-                        {formatMetric(item.netR, activeUnit, activeCurrency)}
-                      </span>
+                        <span
+                          className={`font-mono font-bold tabular-nums shrink-0 ${
+                            negative ? 'text-[var(--j-error)]' : 'text-[var(--j-success)]'
+                          }`}
+                        >
+                          {formatMetric(item.netR, activeUnit, activeCurrency)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[var(--j-surface)] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            negative ? 'bg-[var(--j-error)]' : 'bg-[var(--j-success)]'
+                          }`}
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          negative ? 'bg-[#ff7d91]' : 'bg-[#47dca0]'
-                        }`}
-                        style={{ width: `${Math.max(4, pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </article>
+                  );
+                })
+              )}
+            </div>
+          </article>
+        ))}
       </div>
 
-      {/* Day of Week (Monday to Sunday) & Most Profitable Day */}
-      <article className="rounded-2xl glass-card p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
+      {/* Day of Week (Monday to Sunday) */}
+      <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[var(--j-border)]">
           <div>
-            <p className="text-xs font-medium text-[#8df0c0]">Weekly rhythm</p>
-            <h3 className="text-base font-bold text-[#eef3fb]">
-              Day-of-week performance (Monday – Sunday)
-            </h3>
-            <p className="mt-0.5 text-xs text-[#8b9ab0]">
-              Wins, losses, win rate, and net {unitShort} profit across each weekday.
+            <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+              Weekly rhythm
             </p>
+            <h3 className="text-base font-bold text-[var(--j-text)]">
+              Day-of-week performance
+            </h3>
           </div>
 
-          <div className="rounded-xl glass-subcard px-4 py-2.5 flex items-center gap-4 shrink-0">
+          <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-2.5 flex items-center gap-4 shrink-0">
             <div>
-              <p className="text-[11px] font-medium text-[#8b9ab0]">
+              <p className="text-[11px] text-[var(--j-text-muted)]">
                 {mostProfitableWeekday && mostProfitableWeekday.netR <= 0
                   ? 'Strongest relative day'
-                  : 'Most profitable day'}
+                  : 'Best day'}
               </p>
-              <p className="font-display text-base font-extrabold text-[#eef3fb]">
+              <p className="font-display text-base font-bold text-[var(--j-text)]">
                 {mostProfitableWeekday ? mostProfitableWeekday.fullLabel : '—'}
               </p>
             </div>
             {mostProfitableWeekday && (
-              <div className="pl-4 border-l border-white/[0.1] font-mono tabular-nums text-right">
+              <div className="pl-4 border-l border-[var(--j-border)] font-mono tabular-nums text-right">
                 <p
                   className={`text-base font-bold ${
-                    mostProfitableWeekday.netR < 0 ? 'text-[#ff7d91]' : 'text-[#47dca0]'
+                    mostProfitableWeekday.netR < 0
+                      ? 'text-[var(--j-error)]'
+                      : 'text-[var(--j-success)]'
                   }`}
                 >
                   {formatMetric(mostProfitableWeekday.netR, activeUnit, activeCurrency)}
                 </p>
-                <p className="text-[11px] text-[#8b9ab0]">
+                <p className="text-[11px] text-[var(--j-text-muted)]">
                   {mostProfitableWeekday.wins}W · {mostProfitableWeekday.losses}L ·{' '}
-                  {Math.round(mostProfitableWeekday.winRate)}% WR
+                  {Math.round(mostProfitableWeekday.winRate)}%
                 </p>
               </div>
             )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {byWeekday.map((day) => {
             const pct = Math.min(100, (Math.abs(day.netR) / maxWeekdayAbs) * 100);
             const isTop =
@@ -545,51 +800,53 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
             return (
               <div
                 key={day.dayIndex}
-                className={`rounded-xl glass-subcard p-3.5 space-y-2 ${
-                  isTop ? 'border-[#47dca0]/45 bg-[#47dca0]/[0.06]' : ''
+                className={`rounded-xl border p-3.5 space-y-2 ${
+                  isTop
+                    ? 'border-[var(--j-success)]/35 bg-[var(--j-success-soft)]'
+                    : 'border-[var(--j-border)] bg-[var(--j-surface)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-bold text-[#eef3fb]">{day.fullLabel}</span>
+                    <span className="font-bold text-[var(--j-text)]">{day.fullLabel}</span>
                     {isTop && (
-                      <span className="rounded-md bg-[#47dca0]/18 border border-[#47dca0]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#8df0c0]">
-                        Most profitable
+                      <span className="rounded-md bg-[var(--j-success-soft)] border border-[var(--j-success)]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--j-success)]">
+                        Top
                       </span>
                     )}
                   </div>
                   <span
                     className={`font-mono font-bold tabular-nums shrink-0 ${
                       !hasTrades
-                        ? 'text-[#66768f]'
+                        ? 'text-[var(--j-text-muted)]'
                         : isNegative
-                        ? 'text-[#ff7d91]'
+                        ? 'text-[var(--j-error)]'
                         : day.netR > 0
-                        ? 'text-[#47dca0]'
-                        : 'text-[#8ebeff]'
+                        ? 'text-[var(--j-success)]'
+                        : 'text-[var(--j-text-secondary)]'
                     }`}
                   >
                     {hasTrades ? formatMetric(day.netR, activeUnit, activeCurrency) : '—'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8b9ab0]">
+                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[var(--j-text-muted)]">
                   <span>
-                    <strong className="text-[#47dca0]">{day.wins}W</strong>
+                    <strong className="text-[var(--j-success)]">{day.wins}W</strong>
                     {' · '}
-                    <strong className="text-[#ff7d91]">{day.losses}L</strong>
+                    <strong className="text-[var(--j-error)]">{day.losses}L</strong>
                     {day.breakevens > 0 ? ` · ${day.breakevens}BE` : ''}
                   </span>
                   <span>
-                    {day.executedCount > 0 ? `${Math.round(day.winRate)}% win rate` : 'No trades'}
+                    {day.executedCount > 0 ? `${Math.round(day.winRate)}% WR` : 'No trades'}
                   </span>
                 </div>
 
-                <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                <div className="h-1.5 rounded-full bg-[var(--j-bg)] overflow-hidden">
                   {hasTrades && day.netR !== 0 && (
                     <div
                       className={`h-full rounded-full ${
-                        isNegative ? 'bg-[#ff7d91]' : 'bg-[#47dca0]'
+                        isNegative ? 'bg-[var(--j-error)]' : 'bg-[var(--j-success)]'
                       }`}
                       style={{ width: `${Math.max(4, pct)}%` }}
                     />
@@ -601,18 +858,20 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
         </div>
       </article>
 
-      {/* Recent Trade Outcomes Bar Chart */}
-      <article className="rounded-2xl glass-card p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+      {/* Recent Trade Outcomes */}
+      <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
           <div>
-            <p className="text-xs font-medium text-[#8ebeff]">Sequence</p>
-            <h3 className="text-base font-bold text-[#eef3fb]">Recent trade outcomes</h3>
+            <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+              Sequence
+            </p>
+            <h3 className="text-base font-bold text-[var(--j-text)]">Recent trade outcomes</h3>
           </div>
-          <span className="text-xs text-[#8b9ab0]">Click any bar to inspect</span>
+          <span className="text-xs text-[var(--j-text-muted)]">Tap any bar to inspect</span>
         </div>
 
         {recentTrades.length === 0 ? (
-          <p className="py-10 text-center text-sm text-[#8b9ab0]">
+          <p className="py-10 text-center text-sm text-[var(--j-text-muted)]">
             Trade outcomes will appear here once trades are logged.
           </p>
         ) : (
@@ -624,19 +883,19 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
               const isWin = !isMissed && (t.result === 'Win' || rVal > 0);
               const isLoss = !isMissed && (t.result === 'Loss' || rVal < 0);
               const barColor = isMissed
-                ? 'bg-[#f5cc79]/55 border border-dashed border-[#f5cc79]'
+                ? 'bg-[var(--j-warning)]/40 border border-dashed border-[var(--j-warning)]'
                 : isLoss
-                ? 'bg-[#ff7d91]'
+                ? 'bg-[var(--j-error)]'
                 : isWin
-                ? 'bg-[#47dca0]'
-                : 'bg-[#8ebeff]';
+                ? 'bg-[var(--j-success)]'
+                : 'bg-[var(--j-text-muted)]';
               const textColor = isMissed
-                ? 'text-[#f5cc79]'
+                ? 'text-[var(--j-warning)]'
                 : isLoss
-                ? 'text-[#ff7d91]'
+                ? 'text-[var(--j-error)]'
                 : isWin
-                ? 'text-[#8df0c0]'
-                : 'text-[#8ebeff]';
+                ? 'text-[var(--j-success)]'
+                : 'text-[var(--j-text-secondary)]';
               const formattedVal = formatTradePnL(t, settings?.defaultPnlUnit, settings?.currency);
 
               return (
@@ -656,10 +915,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
                       style={{ height: `${heightPx}px` }}
                     />
                   </div>
-                  <span className="text-[10px] font-semibold text-[#dce5f4] truncate max-w-[56px]">
+                  <span className="text-[10px] font-semibold text-[var(--j-text)] truncate max-w-[56px]">
                     {t.pair}
                   </span>
-                  <span className="font-mono text-[9px] text-[#7f8fa8] tabular-nums">
+                  <span className="font-mono text-[9px] text-[var(--j-text-muted)] tabular-nums">
                     {isMissed ? 'Missed' : formatDate(t.date, { day: 'numeric', month: 'short' })}
                   </span>
                 </button>

@@ -16,9 +16,14 @@ import type {
   AIChatMessage,
   AIConversation,
   AIMemoryItem,
+  AIModeId,
+  AIModelTier,
+  AIResponseStyle,
   AISourceCitation,
+  ExtractedTradeDraft,
   JournalState,
   Trade,
+  WeeklyDebriefReport,
 } from '../types/journal';
 
 const AI_CONVERSATIONS_KEY = 'msl_v10_ai_conversations';
@@ -246,8 +251,8 @@ export function buildJournalContext(
   const todayIso = getLocalIsoDate(now);
 
   if (lastCtxStateRef === state && lastCtxMemoriesRef === memories && lastCtxDateStr === todayIso) {
-    const base = useFull ? lastFullCtxValue : lastLeanCtxValue;
-    if (base) {
+    const cachedBase = useFull ? lastFullCtxValue : lastLeanCtxValue;
+    if (cachedBase) {
       const matched = findMatchingTrades(
         lastSortedTradesCache,
         options?.prompt,
@@ -256,8 +261,11 @@ export function buildJournalContext(
         lastDefaultRiskUnitCache || 'r',
         lastDefaultCurrCache
       );
-      return matched ? `${base}\n${matched}` : base;
+      return matched ? `${cachedBase}\n${matched}` : cachedBase;
     }
+  } else {
+    lastLeanCtxValue = '';
+    lastFullCtxValue = '';
   }
 
   const defaultUnit = state.settings.defaultPnlUnit || 'r';
@@ -274,7 +282,10 @@ export function buildJournalContext(
   const fmtAbs = (val: number) => formatMetric(val, activeUnit, activeCurr, { signed: false });
   const unitFilter = stats.isMixedUnits ? activeUnit : undefined;
 
-  const sortedTrades = [...state.trades].sort((a, b) => b.date.localeCompare(a.date));
+  const sortedTrades =
+    lastCtxStateRef === state && lastSortedTradesCache.length > 0
+      ? lastSortedTradesCache
+      : [...state.trades].sort((a, b) => b.date.localeCompare(a.date));
   const formatTradeRow = (t: Trade) => {
     const tagsStr = t.tags && t.tags.length > 0 ? t.tags.join(',') : '';
     return `- ${t.id} | ${t.date} | ${t.pair} ${t.direction} | ${t.setup}/${t.session} | ${t.result} ${formatTradePnL(t, defaultUnit, defaultCurr)} (risk ${formatTradeRisk(t, defaultRiskUnit, defaultCurr)})${t.model ? ` | model:${t.model}` : ''}${tagsStr ? ` | tags:[${tagsStr}]` : ''}${t.notes ? ` | "${t.notes.slice(0, 50)}"` : ''}`;
@@ -341,16 +352,36 @@ export function buildJournalContext(
     ? `Saved User Memories (${memoryLines.length}):\n${memoryLines.join('\n')}`
     : '';
 
-  const leanTrades = sortedTrades.slice(0, 4).map(formatTradeRow);
-  const leanValue = [
-    memoryBlock,
-    traderLine,
-    statsLine,
-    unitBreakdownLine,
-    leanTrades.length ? `Recent Trades (${leanTrades.length}):\n${leanTrades.join('\n')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  lastCtxStateRef = state;
+  lastCtxMemoriesRef = memories;
+  lastCtxDateStr = todayIso;
+  lastSortedTradesCache = sortedTrades;
+  lastDefaultUnitCache = defaultUnit;
+  lastDefaultRiskUnitCache = defaultRiskUnit;
+  lastDefaultCurrCache = defaultCurr;
+
+  if (!useFull) {
+    const leanTrades = sortedTrades.slice(0, 4).map(formatTradeRow);
+    const leanValue = [
+      memoryBlock,
+      traderLine,
+      statsLine,
+      unitBreakdownLine,
+      leanTrades.length ? `Recent Trades (${leanTrades.length}):\n${leanTrades.join('\n')}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    lastLeanCtxValue = leanValue;
+    const matched = findMatchingTrades(
+      sortedTrades,
+      options?.prompt,
+      4,
+      defaultUnit,
+      defaultRiskUnit,
+      defaultCurr
+    );
+    return matched ? `${leanValue}\n${matched}` : leanValue;
+  }
 
   const bySetup = groupPerformance(state.trades, 'setup', unitFilter);
   const bySession = groupPerformance(state.trades, 'session', unitFilter);
@@ -569,26 +600,17 @@ export function buildJournalContext(
     .filter(Boolean)
     .join('\n');
 
-  lastCtxStateRef = state;
-  lastCtxMemoriesRef = memories;
-  lastCtxDateStr = todayIso;
-  lastLeanCtxValue = leanValue;
   lastFullCtxValue = fullValue;
-  lastSortedTradesCache = sortedTrades;
-  lastDefaultUnitCache = defaultUnit;
-  lastDefaultRiskUnitCache = defaultRiskUnit;
-  lastDefaultCurrCache = defaultCurr;
 
-  const baseResult = useFull ? fullValue : leanValue;
   const matched = findMatchingTrades(
     sortedTrades,
     options?.prompt,
-    useFull ? 10 : 4,
+    10,
     defaultUnit,
     defaultRiskUnit,
     defaultCurr
   );
-  return matched ? `${baseResult}\n${matched}` : baseResult;
+  return matched ? `${fullValue}\n${matched}` : fullValue;
 }
 
 export function generateFollowUpChips(
@@ -682,6 +704,11 @@ export async function streamAIChat(options: {
   messages: AIChatMessage[];
   journalContext?: string;
   mode?: 'fast' | 'deep';
+  modelTier?: AIModelTier;
+  assistantMode?: AIModeId;
+  responseStyle?: AIResponseStyle;
+  projectName?: string;
+  projectContext?: string;
   webSearch?: boolean;
   speakSync?: boolean;
   signal?: AbortSignal;
@@ -692,13 +719,16 @@ export async function streamAIChat(options: {
   onSyncClauseEnd?: (info: { clauseId: number; textOnly?: boolean }) => void;
   onActions?: (actions: AIAppAction[]) => void;
   onSources?: (sources: AISourceCitation[]) => void;
+  onUsage?: (usage: { inputChars: number; outputChars: number; model?: string }) => void;
 }): Promise<string> {
-  const mode = options.mode || 'fast';
-  const webSearch = Boolean(options.webSearch);
+  const modelTier: AIModelTier =
+    options.modelTier || (options.mode === 'deep' ? 'deep' : 'balanced');
+  const mode = modelTier === 'deep' ? 'deep' : 'fast';
+  const webSearch = Boolean(options.webSearch) || options.assistantMode === 'research';
   const speakSync = Boolean(options.speakSync);
-  const maxClientMsgs = mode === 'fast' ? 8 : 12;
+  const maxClientMsgs = modelTier === 'fast' ? 8 : 14;
   const keepImagesLastN = mode === 'deep' ? 2 : 1;
-  const maxOlderTextChars = mode === 'deep' ? 1800 : 1000;
+  const maxOlderTextChars = mode === 'deep' ? 2200 : 1200;
 
   const sourceMessages =
     options.messages.length > maxClientMsgs
@@ -725,6 +755,11 @@ export async function streamAIChat(options: {
     messages: formattedMessages,
     journalContext: options.journalContext,
     mode,
+    modelTier,
+    assistantMode: options.assistantMode || 'general',
+    responseStyle: options.responseStyle || 'balanced',
+    projectName: options.projectName,
+    projectContext: options.projectContext,
     webSearch,
     speakSync,
   });
@@ -787,6 +822,9 @@ export async function streamAIChat(options: {
             error?: string;
             actions?: AIAppAction[];
             sources?: AISourceCitation[];
+            inputChars?: number;
+            outputChars?: number;
+            model?: string;
           };
           try {
             event = JSON.parse(jsonStr);
@@ -828,6 +866,12 @@ export async function streamAIChat(options: {
             options.onActions?.(event.actions);
           } else if (event.type === 'sources' && Array.isArray(event.sources)) {
             options.onSources?.(event.sources);
+          } else if (event.type === 'usage') {
+            options.onUsage?.({
+              inputChars: Number(event.inputChars || 0),
+              outputChars: Number(event.outputChars || fullText.length),
+              model: event.model,
+            });
           } else if (event.type === 'done') {
             sawDone = true;
           } else if (event.type === 'error') {
@@ -862,7 +906,7 @@ export async function streamAIChat(options: {
           await new Promise((r) => window.setTimeout(r, 80));
           continue;
         }
-        throw new Error('KAIROS returned an empty response. Tap Retry to try again.');
+        throw new Error('J.A.R.V.I.S. returned an empty response. Tap Retry to try again.');
       }
 
       if (!sawDone && fullText.trim() && !options.signal?.aborted) {
@@ -898,7 +942,7 @@ export async function streamAIChat(options: {
     }
   }
 
-  throw new Error('Unable to reach KAIROS. Please check your connection and tap Retry.');
+  throw new Error('Unable to reach J.A.R.V.I.S. Please check your connection and tap Retry.');
 }
 
 export function cleanTextForSpeech(markdown: string): string {
@@ -1744,3 +1788,71 @@ export class StreamingVoiceEngine {
     });
   }
 }
+
+export async function extractTradeFromScreenshot(
+  imageDataUrl: string,
+  options?: { caption?: string; defaultMarket?: string; signal?: AbortSignal }
+): Promise<{ draft: ExtractedTradeDraft; model?: string }> {
+  const res = await fetch('/api/ai/extract-trade', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      imageDataUrl,
+      caption: options?.caption,
+      defaultMarket: options?.defaultMarket,
+    }),
+    signal: options?.signal,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    draft?: ExtractedTradeDraft;
+    model?: string;
+    error?: string;
+  };
+  if (!res.ok || !data?.draft) {
+    throw new Error(data?.error || 'Could not analyze that chart screenshot.');
+  }
+  return { draft: data.draft, model: data.model };
+}
+
+export async function generateWeeklyDebrief(payload: {
+  periodLabel: string;
+  unit: string;
+  journalName?: string;
+  summary: Record<string, unknown>;
+  trades: Array<{
+    date: string;
+    pair: string;
+    direction: string;
+    setup: string;
+    session: string;
+    result: string;
+    r: number;
+    tags?: string[];
+    notes?: string;
+  }>;
+  signal?: AbortSignal;
+}): Promise<WeeklyDebriefReport> {
+  const res = await fetch('/api/ai/weekly-debrief', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      periodLabel: payload.periodLabel,
+      unit: payload.unit,
+      journalName: payload.journalName,
+      summary: payload.summary,
+      trades: payload.trades,
+    }),
+    signal: payload.signal,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    debrief?: WeeklyDebriefReport;
+    error?: string;
+  };
+  if (!res.ok || !data?.debrief) {
+    throw new Error(data?.error || 'Could not generate performance debrief.');
+  }
+  return data.debrief;
+}
+

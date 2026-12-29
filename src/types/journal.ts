@@ -63,6 +63,8 @@ export interface Trade {
   model: string;
   tags?: string[];
   notes: string;
+  checklistScore?: number;
+  checklistTotal?: number;
   custom: Record<string, CustomFieldValue>;
   images: TradeScreenshot[];
   imageData?: string; // Legacy compatibility for V9/V10 single-image backups
@@ -114,6 +116,8 @@ export interface JournalSettings {
   defaultRiskUnit?: MetricUnit;
   currency?: string;
   glassTheme?: GlassTheme;
+  dailyMaxLossR?: number; // 0 or undefined = disabled
+  dailyMaxTrades?: number; // 0 or undefined = disabled
 }
 
 export interface JournalState {
@@ -297,6 +301,48 @@ export interface AIAppActionResult {
   ok: boolean;
 }
 
+export type AIModeId =
+  | 'general'
+  | 'strategic'
+  | 'research'
+  | 'coding'
+  | 'study'
+  | 'msl';
+
+export type AIResponseStyle = 'concise' | 'balanced' | 'detailed';
+export type AIModelTier = 'fast' | 'balanced' | 'deep';
+export type AIThemeMode = 'dark' | 'light';
+export type AISectionId = 'chat' | 'explore' | 'projects' | 'memory' | 'settings';
+export type AIMessageFeedback = 'up' | 'down';
+export type AIProjectStatus = 'active' | 'paused' | 'completed';
+
+export interface AIProject {
+  id: string;
+  name: string;
+  description: string;
+  context: string;
+  status: AIProjectStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AISettings {
+  theme: AIThemeMode;
+  modelTier: AIModelTier;
+  defaultMode: AIModeId;
+  responseStyle: AIResponseStyle;
+  memoryEnabled: boolean;
+  showTimestamps: boolean;
+}
+
+export interface AIUsageStats {
+  totalRequests: number;
+  totalInputChars: number;
+  totalOutputChars: number;
+  byMode: Record<string, number>;
+  lastUpdated: string;
+}
+
 export interface AIChatMessage {
   id: string;
   role: 'user' | 'model';
@@ -308,6 +354,9 @@ export interface AIChatMessage {
   error?: boolean;
   interrupted?: boolean;
   viaVoice?: boolean;
+  mode?: AIModeId;
+  modelTier?: AIModelTier;
+  feedback?: AIMessageFeedback;
 }
 
 export interface AIConversation {
@@ -315,4 +364,42 @@ export interface AIConversation {
   title: string;
   messages: AIChatMessage[];
   updatedAt: string;
+  projectId?: string;
+  mode?: AIModeId;
 }
+
+export interface TradeScreenshotAudit {
+  verdict: 'Valid' | 'Incomplete' | 'Invalid' | 'Insufficient information';
+  summary: string;
+  strengths: string[];
+  issues: string[];
+  missingChecks: string[];
+}
+
+export interface ExtractedTradeDraft {
+  pair: string;
+  direction: Direction | null;
+  setup: SetupType | null;
+  session: SessionType | null;
+  result: TradeOutcome | null;
+  r: number | null;
+  risk: number | null;
+  model: string;
+  tags: string[];
+  notes: string;
+  audit: TradeScreenshotAudit;
+}
+
+export interface WeeklyDebriefReport {
+  periodLabel: string;
+  verdict: 'Strong edge' | 'Developing edge' | 'Needs reset' | 'Insufficient data';
+  headline: string;
+  summary: string;
+  bestEdge: string;
+  topLeak: string;
+  actionPlan: string[];
+  riskAlert?: string;
+  generatedAt: string;
+  model?: string;
+}
+

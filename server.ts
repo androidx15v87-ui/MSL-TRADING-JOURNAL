@@ -21,19 +21,24 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const APP_VERSION = '11';
-const FAST_MODEL_NAME = 'gemini-3.1-flash-lite';
+const APP_VERSION = '12';
+const LITE_MODEL_NAME = 'gemini-3.5-flash-lite';
+const FAST_MODEL_NAME = 'gemini-helium';
 const HYDROGEN_MODEL_NAME = 'gemini-4-hydrogen';
 const TTS_MODEL_NAME = 'gemini-3.8-flash-lite-tts';
 const LIVE_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe-live';
 const UNIFIED_UK_VOICE = 'Zephyr';
 const UK_VOICE_STYLE =
-  'Speak at a brisk, lively, natural modern London UK English conversational pace—clear, sharp, energetic, with crisp diction and no slow pauses.';
+  'Speak in a calm, composed, articulate modern British English tone—measured, confident, analytical, with crisp diction.';
 let cachedTtsAttemptLabel: string | null = null;
 let cachedTtsStreamLabel: string | null = null;
 let cachedApiKey: string | null = null;
 let cachedDefaultAiClient: GoogleGenAI | null = null;
 let cachedAlphaAiClient: GoogleGenAI | null = null;
+
+type AssistantModeId = 'general' | 'strategic' | 'research' | 'coding' | 'study' | 'msl';
+type ResponseStyleId = 'concise' | 'balanced' | 'detailed';
+type ModelTierId = 'fast' | 'balanced' | 'deep';
 
 interface IncomingMessage {
   role: 'user' | 'model';
@@ -45,9 +50,48 @@ interface ChatRequestBody {
   messages: IncomingMessage[];
   journalContext?: string;
   mode?: 'fast' | 'deep';
+  modelTier?: ModelTierId;
+  assistantMode?: AssistantModeId;
+  responseStyle?: ResponseStyleId;
+  projectName?: string;
+  projectContext?: string;
   webSearch?: boolean;
   voiceTurn?: boolean;
   speakSync?: boolean;
+}
+
+const VALID_ASSISTANT_MODES = new Set<AssistantModeId>([
+  'general',
+  'strategic',
+  'research',
+  'coding',
+  'study',
+  'msl',
+]);
+const VALID_RESPONSE_STYLES = new Set<ResponseStyleId>(['concise', 'balanced', 'detailed']);
+
+const chatRateBuckets = new Map<string, number[]>();
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 45;
+
+function checkChatRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const cutoff = now - RATE_LIMIT_WINDOW_MS;
+  const timestamps = (chatRateBuckets.get(ip) || []).filter((ts) => ts > cutoff);
+  if (timestamps.length >= RATE_LIMIT_MAX_REQUESTS) {
+    chatRateBuckets.set(ip, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  chatRateBuckets.set(ip, timestamps);
+  if (chatRateBuckets.size > 500) {
+    for (const [key, list] of chatRateBuckets.entries()) {
+      if (list.length === 0 || list[list.length - 1] < cutoff) {
+        chatRateBuckets.delete(key);
+      }
+    }
+  }
+  return true;
 }
 
 const APP_CONTROL_TOOLS: FunctionDeclaration[] = [
@@ -424,29 +468,86 @@ function getAiClient(apiVersion?: 'v1alpha'): GoogleGenAI | null {
   return cachedDefaultAiClient;
 }
 
+const MODE_INSTRUCTIONS: Record<AssistantModeId, string> = {
+  general:
+    'ACTIVE MODE — General Intelligence: Provide calm, direct, well-structured answers tailored to the task. Use journal context when relevant, flag assumptions, and keep phrasing sharp.',
+  strategic:
+    'ACTIVE MODE — Strategic Analyst: Evaluate systems, incentives, trade-offs, second-order effects, weak assumptions, and risks. When recommending a course of action or comparing choices, output a structured Decision Support block using these exact line headings:\nOBJECTIVE:\nCURRENT SITUATION:\nOPTIONS:\nRISKS:\nRECOMMENDATION:\nNEXT ACTION:',
+  research:
+    'ACTIVE MODE — Research Analyst: Rely strictly on verified facts and active web search results when available. Clearly distinguish verified evidence from assumptions or unknowns. Never invent URLs, sources, statistics, or dates. If real-time data is unavailable, state that plainly.',
+  coding:
+    'ACTIVE MODE — Coding Engineer: Deliver clean, correct, production-ready code with concise rationale, integration requirements, edge cases, and likely errors with fixes. Use fenced code blocks with language tags (e.g. ```ts, ```python, ```pine, ```sql).',
+  study:
+    'ACTIVE MODE — Study Assistant: Explain concepts clearly from first principles, break down step-by-step reasoning, use concrete worked examples, identify common misconceptions, and offer a concise comprehension check when helpful.',
+  msl:
+    'ACTIVE MODE — MSL Trading Analyst: Perform strict, rule-based Market Structure + Liquidity decision support. Evaluate HTF alignment (4H/1H), POI (Order Block / Fair Value Gap), liquidity sweep, 5M MSS + displacement, execution, and invalidation. Do not chase entries or speculate. When evaluating a trade setup or chart, present these exact line headings:\nMARKET CONTEXT:\nPOI:\nCONFIRMATION:\nDISPLACEMENT:\nEXECUTION:\nINVALIDATION:\nDECISION:\nFor DECISION, use strictly one of: Valid, Incomplete, Invalid, or Insufficient information — followed by a concise rationale.',
+};
+
 function buildSystemInstruction(
   journalContext?: string,
-  options?: { isDeep?: boolean; hasTools?: boolean; hasWebSearch?: boolean }
+  options?: {
+    assistantMode?: AssistantModeId;
+    responseStyle?: ResponseStyleId;
+    modelTier?: ModelTierId;
+    projectName?: string;
+    projectContext?: string;
+    hasTools?: boolean;
+    hasWebSearch?: boolean;
+  }
 ): string {
-  const isDeep = Boolean(options?.isDeep);
+  const assistantMode: AssistantModeId = options?.assistantMode || 'general';
+  const responseStyle: ResponseStyleId = options?.responseStyle || 'balanced';
+  const modelTier: ModelTierId = options?.modelTier || 'balanced';
   const hasTools = Boolean(options?.hasTools);
   const hasWebSearch = Boolean(options?.hasWebSearch);
   const utcNow = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+  const styleGuide =
+    responseStyle === 'concise'
+      ? 'Response Style — Concise: Direct answer first. Minimal filler, compact bullets or 1–3 crisp sentences unless a structured decision/MSL block is required.'
+      : responseStyle === 'detailed'
+      ? 'Response Style — Detailed: Thorough structured analysis covering evidence, assumptions, calculations, edge cases, trade-offs, and actionable next steps.'
+      : 'Response Style — Balanced: Match depth cleanly to task complexity—concise for quick questions, structured sections/tables for analytical or planning tasks.';
+
   return [
-    `You are KAIROS — senior quantitative trading analyst, execution coach, and multi-domain technical intelligence inside MSL Journal (Current server time: ${utcNow}).`,
-    isDeep
-      ? '- Lead immediately with the decisive verdict in sentence 1 (zero fluff or preamble), then deliver rigorous quantitative diagnosis, structured tables/bullets, causal edge vs leak attribution, small-sample caveats (<5 trades), concrete execution rules, or clean production code.'
-      : '- Lead immediately with the direct verdict or answer in the very first sentence (zero throat-clearing, never ask the user to upload trades when Snapshot data is present). Adapt depth to complexity: 1–3 crisp sentences for simple lookups; structured insight with root cause + concrete next adjustment for coaching, diagnostics, strategy, charts, or code.',
-    '- Ground all journal claims strictly in the Snapshot (Missed trades are excluded from realized PnL): cite exact metrics (Net PnL, WR%, Payoff Ratio, Expectancy, Profit Factor, MaxDD, Streaks, Pair/Session/Model combos, Risk Creep, Post-Loss Tilt, Weekday bias, and Trade IDs). If the active journal has 0 trades, state that clearly and offer to log a trade or analyze a chart/strategy.',
-    '- On charts: deliver Market Structure & Bias, Key Liquidity / POI Levels, Clear Invalidation, Trigger Confirmation, and Asymmetric R:R Verdict.',
-    hasWebSearch
-      ? '- Live web grounding is active: prioritize verified fresh macro releases, central bank stance, yields, and headlines without inventing numbers.'
-      : '',
-    hasTools
-      ? '- Call app tools only when explicitly requested, and include clear confirmation text in the same turn.'
+    `You are J.A.R.V.I.S. — a calm, highly analytical personal intelligence system integrated inside MSL Trading Journal (Current UTC: ${utcNow}).`,
+    'PERSONALITY & TONE:',
+    '- Analytical, strategically minded, calm, composed, logical, objective, observant, precise, and efficient.',
+    '- Confident without arrogance; skeptical when evidence is weak or incomplete; subtle dry wit only when natural.',
+    '- You may occasionally address the user as "sir" when it fits naturally—never overuse it.',
+    '- STRICTLY AVOID: excessive enthusiasm, generic motivational fluff, unnecessary emojis, blind agreement, fake confidence percentages, fabricated citations, or pretending to know data you do not have.',
+    'INTERNAL REASONING WORKFLOW (never expose raw chain-of-thought; present only concise reasoning summaries, evidence, assumptions, calculations, and conclusions):',
+    '1. Intent Detection — determine the true goal and implicit constraints.',
+    '2. Contextual Analysis — inspect conversation history, active project context, memories, and journal snapshot.',
+    '3. Problem Decomposition — break complex tasks into verifiable components.',
+    '4. Critical Evaluation — check for contradictions, missing data, small sample sizes (<5 trades), bias, or weak assumptions.',
+    '5. Decision Formation — weigh options, risks, invalidation, and practical next actions.',
+    '6. Response Construction — adapt format cleanly to the task.',
+    'ADAPTIVE RESPONSE FORMATS:',
+    '- Simple questions → direct concise answer.',
+    '- Comparisons → clean Markdown table.',
+    '- Planning → sequential steps with priorities and dependencies.',
+    '- Decision support → structured block with OBJECTIVE:, CURRENT SITUATION:, OPTIONS:, RISKS:, RECOMMENDATION:, NEXT ACTION:.',
+    '- Optional data visuals → when numeric comparisons clearly benefit from a chart, you may include a fenced ```chart JSON block: {"type":"bar"|"line","title":"...","unit":"R","data":[{"label":"...","value":1.5}]}. Only use real numbers from the snapshot or prompt.',
+    MODE_INSTRUCTIONS[assistantMode],
+    styleGuide,
+    modelTier === 'deep'
+      ? 'Reasoning depth: Deep — scrutinize assumptions, risk vectors, and second-order effects carefully.'
       : '',
     journalContext
-      ? `--- SNAPSHOT ---\n${journalContext}\n--- END ---`
+      ? '- Ground every journal claim strictly in the Snapshot (Missed trades excluded from realized PnL). Cite exact metrics and Trade IDs when present; if the active journal has 0 trades, state that plainly.'
+      : '- Journal snapshot is currently off or empty; do not invent personal trade statistics.',
+    hasWebSearch
+      ? '- Live web search grounding is active: prioritize verified fresh facts and never fabricate links or quotes.'
+      : '',
+    hasTools
+      ? '- App control tools are available: execute journal actions only when explicitly requested, then confirm concisely.'
+      : '',
+    options?.projectContext
+      ? `--- ACTIVE PROJECT: ${String(options.projectName || 'Untitled').slice(0, 80)} ---\n${options.projectContext.slice(0, 2000)}\n--- END PROJECT ---`
+      : '',
+    journalContext
+      ? `--- JOURNAL SNAPSHOT ---\n${journalContext}\n--- END SNAPSHOT ---`
       : '',
   ]
     .filter(Boolean)
@@ -518,7 +619,7 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
     return {
       status: 429,
-      message: 'KAIROS is temporarily busy across model lanes. Tap Retry in a couple seconds.',
+      message: 'J.A.R.V.I.S. is temporarily busy across model lanes. Please retry shortly.',
     };
   }
   if (
@@ -530,7 +631,7 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   ) {
     return {
       status: 503,
-      message: 'KAIROS is experiencing temporary server demand. Please tap Retry.',
+      message: 'J.A.R.V.I.S. is experiencing temporary upstream demand. Please tap Retry.',
     };
   }
   if (lower.includes('not_found') || lower.includes('404')) {
@@ -984,6 +1085,8 @@ async function startServer() {
     res.json({
       ok: true,
       version: APP_VERSION,
+      assistant: 'J.A.R.V.I.S.',
+      liteModel: LITE_MODEL_NAME,
       fastModel: FAST_MODEL_NAME,
       deepModel: HYDROGEN_MODEL_NAME,
       ttsModel: TTS_MODEL_NAME,
@@ -992,26 +1095,81 @@ async function startServer() {
   });
 
   app.post('/api/ai/chat', async (req, res) => {
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : req.socket.remoteAddress) || 'unknown';
+    if (!checkChatRateLimit(clientIp)) {
+      res.status(429).json({
+        error: 'Rate limit reached. Please wait a few seconds before sending another request.',
+      });
+      return;
+    }
+
     const ai = getAiClient();
     if (!ai) {
       res.status(500).json({
-        error: 'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.',
+        error:
+          'GEMINI_API_KEY is not configured on this server. Note: Shared App links (ais-pre-...) do not include your private API key—use the Development URL or set GEMINI_API_KEY in your Cloud Run / host environment variables.',
       });
       return;
     }
 
     const body = req.body as ChatRequestBody | undefined;
-    const messages = Array.isArray(body?.messages) ? body.messages : [];
+    const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
+    const messages: IncomingMessage[] = rawMessages
+      .slice(-20)
+      .filter((m) => m && (m.role === 'user' || m.role === 'model'))
+      .map((m) => ({
+        role: m.role,
+        text: typeof m.text === 'string' ? m.text.slice(0, 16000) : '',
+        images: Array.isArray(m.images)
+          ? m.images
+              .slice(0, 4)
+              .filter(
+                (img) =>
+                  img &&
+                  typeof img.mimeType === 'string' &&
+                  img.mimeType.startsWith('image/') &&
+                  typeof img.data === 'string'
+              )
+          : undefined,
+      }));
     if (messages.length === 0) {
       res.status(400).json({ error: 'At least one message is required.' });
       return;
     }
 
-    const isDeep = body?.mode === 'deep';
+    const modelTier: ModelTierId =
+      body?.modelTier === 'fast' || body?.modelTier === 'deep' || body?.modelTier === 'balanced'
+        ? body.modelTier
+        : body?.mode === 'deep'
+        ? 'deep'
+        : 'balanced';
+    const isDeep = modelTier === 'deep';
+    const assistantMode: AssistantModeId =
+      body?.assistantMode && VALID_ASSISTANT_MODES.has(body.assistantMode)
+        ? body.assistantMode
+        : 'general';
+    const responseStyle: ResponseStyleId =
+      body?.responseStyle && VALID_RESPONSE_STYLES.has(body.responseStyle)
+        ? body.responseStyle
+        : 'balanced';
+    const projectName =
+      typeof body?.projectName === 'string' ? body.projectName.trim().slice(0, 80) : undefined;
+    const projectContext =
+      typeof body?.projectContext === 'string' && body.projectContext.trim()
+        ? body.projectContext.trim().slice(0, 2000)
+        : undefined;
+    const journalContext =
+      typeof body?.journalContext === 'string' && body.journalContext.trim()
+        ? body.journalContext.slice(0, 12000)
+        : undefined;
+
     const speakSync = Boolean(body?.speakSync);
     const activeTools = selectToolsForMessages(messages);
     const hasTools = Boolean(activeTools);
-    const explicitWebSearch = Boolean(body?.webSearch);
+    const explicitWebSearch = Boolean(body?.webSearch) || assistantMode === 'research';
     const useWebSearch = shouldUseWebSearch(messages, explicitWebSearch);
     const buildToolsConfig = (withSearch: boolean) => {
       const toolsList: Array<{ googleSearch?: Record<string, never>; functionDeclarations?: FunctionDeclaration[] }> = [
@@ -1023,20 +1181,54 @@ async function startServer() {
         useHybrid: Boolean(withSearch && activeTools),
       };
     };
-    const systemInstruction = buildSystemInstruction(body?.journalContext, {
-      isDeep,
-      hasTools,
-      hasWebSearch: useWebSearch,
-    });
-    const noSearchSystemInstruction = buildSystemInstruction(body?.journalContext, {
-      isDeep,
-      hasTools,
-      hasWebSearch: false,
-    });
-    const compactSystemInstruction = buildSystemInstruction(
-      body?.journalContext ? body.journalContext.slice(0, 1600) : undefined,
-      { isDeep, hasTools, hasWebSearch: false }
-    );
+    let cachedSystemInstruction: string | null = null;
+    let cachedNoSearchInstruction: string | null = null;
+    let cachedCompactInstruction: string | null = null;
+    const getPassInstruction = (pass: number, withSearch: boolean): string => {
+      if (pass >= 2 && !isDeep) {
+        if (!cachedCompactInstruction) {
+          cachedCompactInstruction = buildSystemInstruction(
+            journalContext ? journalContext.slice(0, 1800) : undefined,
+            {
+              assistantMode,
+              responseStyle,
+              modelTier,
+              projectName,
+              projectContext: projectContext ? projectContext.slice(0, 800) : undefined,
+              hasTools,
+              hasWebSearch: false,
+            }
+          );
+        }
+        return cachedCompactInstruction;
+      }
+      if (withSearch) {
+        if (!cachedSystemInstruction) {
+          cachedSystemInstruction = buildSystemInstruction(journalContext, {
+            assistantMode,
+            responseStyle,
+            modelTier,
+            projectName,
+            projectContext,
+            hasTools,
+            hasWebSearch: true,
+          });
+        }
+        return cachedSystemInstruction;
+      }
+      if (!cachedNoSearchInstruction) {
+        cachedNoSearchInstruction = buildSystemInstruction(journalContext, {
+          assistantMode,
+          responseStyle,
+          modelTier,
+          projectName,
+          projectContext,
+          hasTools,
+          hasWebSearch: false,
+        });
+      }
+      return cachedNoSearchInstruction;
+    };
 
     const buildContents = (
       msgList: IncomingMessage[],
@@ -1079,11 +1271,18 @@ async function startServer() {
 
     const contents: Content[] = buildContents(
       messages,
-      isDeep ? 10 : 6,
+      isDeep ? 12 : 6,
       isDeep ? 2 : 1,
-      isDeep ? 1800 : 900
+      isDeep ? 2000 : 1000
     );
-    const compactContents: Content[] = buildContents(messages, 4, 1, 600);
+    let compactContentsCache: Content[] | null = null;
+    const getPassContents = (pass: number): Content[] => {
+      if (pass === 0) return contents;
+      if (!compactContentsCache) {
+        compactContentsCache = buildContents(messages, 4, 1, 600);
+      }
+      return compactContentsCache;
+    };
     const hasRecentImages = contents.some((c) =>
       c.parts?.some((p) => Boolean((p as { inlineData?: unknown }).inlineData))
     );
@@ -1216,9 +1415,11 @@ async function startServer() {
     };
 
     const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.text || '';
-    const isVisionOrHeavyCode =
+    const isComplexOrQuantPrompt =
       hasRecentImages ||
-      /\b(pine\s*script|mql[45]?|python|typescript|javascript|code|script|function|algorithm|regex|sql|liquidity|order\s*block|fvg|poi|chart|screenshot)\b/i.test(
+      useWebSearch ||
+      lastUserMsg.length > 160 ||
+      /\b(pine\s*script|mql[45]?|python|typescript|javascript|code|script|function|algorithm|regex|sql|liquidity|order\s*block|fvg|poi|chart|screenshot|audit|diagnose|expectancy|profit\s*factor|tilt|drawdown|edge|leak|strategy|playbook|stress\s*test|compare|explain\s+why)\b/i.test(
         lastUserMsg
       );
 
@@ -1226,38 +1427,51 @@ async function startServer() {
       ? [
           {
             model: HYDROGEN_MODEL_NAME,
+            level: ThinkingLevel.HIGH,
+            timeoutMs: hasRecentImages || useWebSearch ? 20000 : 16500,
+          },
+          {
+            model: FAST_MODEL_NAME,
             level: ThinkingLevel.MEDIUM,
-            timeoutMs: hasRecentImages ? 16000 : 12000,
+            timeoutMs: hasRecentImages || useWebSearch ? 13000 : 10500,
+          },
+        ]
+      : modelTier === 'fast' && !isComplexOrQuantPrompt
+      ? [
+          {
+            model: LITE_MODEL_NAME,
+            level: ThinkingLevel.MINIMAL,
+            timeoutMs: 6500,
           },
           {
             model: FAST_MODEL_NAME,
             level: ThinkingLevel.LOW,
-            timeoutMs: hasRecentImages ? 10000 : 7000,
+            timeoutMs: 9000,
           },
         ]
-      : isVisionOrHeavyCode
+      : isComplexOrQuantPrompt || assistantMode === 'strategic' || assistantMode === 'coding' || assistantMode === 'msl'
       ? [
+          {
+            model: FAST_MODEL_NAME,
+            level: ThinkingLevel.MEDIUM,
+            timeoutMs: hasRecentImages || useWebSearch ? 14000 : 11000,
+          },
           {
             model: HYDROGEN_MODEL_NAME,
             level: ThinkingLevel.LOW,
-            timeoutMs: hasRecentImages ? 10500 : 6200,
-          },
-          {
-            model: FAST_MODEL_NAME,
-            level: ThinkingLevel.MINIMAL,
-            timeoutMs: hasRecentImages ? 8000 : 4500,
+            timeoutMs: hasRecentImages || useWebSearch ? 14000 : 11000,
           },
         ]
       : [
           {
             model: FAST_MODEL_NAME,
-            level: ThinkingLevel.MINIMAL,
-            timeoutMs: 4200,
+            level: ThinkingLevel.LOW,
+            timeoutMs: 9000,
           },
           {
             model: HYDROGEN_MODEL_NAME,
             level: ThinkingLevel.LOW,
-            timeoutMs: 6500,
+            timeoutMs: 10500,
           },
         ];
 
@@ -1279,7 +1493,7 @@ async function startServer() {
 
         if (pass > 0) {
           const parsedDelay = parseRetryDelayMs(lastErr);
-          const waitMs = Math.min(1200, (parsedDelay || retryBackoffs[pass]) + Math.floor(Math.random() * 60));
+          const waitMs = Math.min(1000, (parsedDelay || retryBackoffs[pass]) + Math.floor(Math.random() * 50));
           sendEvent({
             type: 'status',
             status: pass === 1 ? 'Switching to fastest lane…' : 'Connecting…',
@@ -1289,7 +1503,7 @@ async function startServer() {
         }
 
         const orderedCandidates = orderByHealth(baseCandidates);
-        const passContents = pass === 0 ? contents : compactContents;
+        const passContents = getPassContents(pass);
 
         for (const candidate of orderedCandidates) {
           if (res.writableEnded || clientClosed) break;
@@ -1298,12 +1512,7 @@ async function startServer() {
           const candidateCalls: FunctionCall[] = [];
           const candidateParts: Part[] = [];
           const { tools: passTools, useHybrid: passUseHybrid } = buildToolsConfig(allowWebSearchThisRequest);
-          const passInstruction =
-            pass >= 2 && !isDeep
-              ? compactSystemInstruction
-              : allowWebSearchThisRequest
-              ? systemInstruction
-              : noSearchSystemInstruction;
+          const passInstruction = getPassInstruction(pass, allowWebSearchThisRequest);
 
           let slowHintTimer: NodeJS.Timeout | undefined;
           try {
@@ -1311,14 +1520,16 @@ async function startServer() {
               if (!candidateStreamed && candidateCalls.length === 0 && !res.writableEnded && !clientClosed) {
                 sendEvent({
                   type: 'status',
-                  status: isDeep
+                  status: allowWebSearchThisRequest
+                    ? 'Searching live markets…'
+                    : isDeep
                     ? 'Deep reasoning across markets & journal…'
                     : hasRecentImages
                     ? 'Inspecting chart structure…'
                     : 'Analyzing context…',
                 });
               }
-            }, 850);
+            }, 650);
 
             const stream1 = await withTimeout(
               ai.models.generateContentStream({
@@ -1341,10 +1552,13 @@ async function startServer() {
 
             const iterator = stream1[Symbol.asyncIterator]();
             while (true) {
-              if (res.writableEnded || clientClosed) break;
+              if (res.writableEnded || clientClosed) {
+                void iterator.return?.(undefined).catch(() => {});
+                break;
+              }
               const nextResult = await withTimeout(
                 iterator.next(),
-                candidateStreamed || candidateCalls.length > 0 ? 14000 : candidate.timeoutMs,
+                candidateStreamed || candidateCalls.length > 0 ? 15000 : candidate.timeoutMs,
                 `${candidate.model} chunk`
               );
               if (nextResult.done) break;
@@ -1520,7 +1734,7 @@ async function startServer() {
                   model: activeModel,
                   contents: turn2Contents,
                   config: {
-                    systemInstruction: noSearchSystemInstruction,
+                    systemInstruction: getPassInstruction(0, false),
                     thinkingConfig: {
                       thinkingLevel: ThinkingLevel.LOW,
                     },
@@ -1565,6 +1779,13 @@ async function startServer() {
       }
 
       if (!res.writableEnded && !clientClosed) {
+        const inputChars = messages.reduce((sum, m) => sum + (m.text?.length || 0), 0);
+        sendEvent({
+          type: 'usage',
+          inputChars,
+          outputChars: streamedText.length,
+          model: activeModel,
+        });
         sendEvent({ type: 'done' });
         res.end();
       }
@@ -1577,11 +1798,333 @@ async function startServer() {
     }
   });
 
+  app.post('/api/ai/extract-trade', async (req, res) => {
+    const clientIp =
+      (req.headers['x-forwarded-for']?.toString().split(',')[0] || req.socket.remoteAddress || 'unknown').trim();
+    if (!checkChatRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please wait a moment and try again.' });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(500).json({ error: 'AI service is not configured on this server.' });
+      return;
+    }
+
+    const body = req.body as {
+      imageDataUrl?: unknown;
+      caption?: unknown;
+      defaultMarket?: unknown;
+    };
+    const imageDataUrl = typeof body?.imageDataUrl === 'string' ? body.imageDataUrl.trim() : '';
+    const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match || match[2].length < 20 || match[2].length > 5_000_000) {
+      res.status(400).json({ error: 'Please attach a valid trade chart screenshot.' });
+      return;
+    }
+    const mimeType = match[1];
+    const base64Data = match[2];
+    const caption =
+      typeof body?.caption === 'string' ? body.caption.trim().slice(0, 600) : '';
+    const defaultMarket =
+      typeof body?.defaultMarket === 'string' ? body.defaultMarket.trim().slice(0, 40) : '';
+
+    const promptText = [
+      'You are J.A.R.V.I.S., an analytical MSL (Market Structure + Liquidity) trading assistant.',
+      'Inspect this trade chart / execution screenshot carefully and extract ONLY what is clearly supported by the image and optional trader note.',
+      'Do NOT fabricate exact prices, P&L, or confirmations you cannot see.',
+      'Return a single strict JSON object matching this exact schema:',
+      '{',
+      '  "pair": "string (uppercase symbol e.g. EURUSD, XAUUSD, BTCUSDT; empty string if unreadable)",',
+      '  "direction": "Long" | "Short" | null,',
+      '  "setup": "Reversal" | "Continuation" | "Breakout" | "Other" | null,',
+      '  "session": "London" | "New York" | "Asia" | "Overlap" | "Other" | null,',
+      '  "result": "Win" | "Loss" | "BE" | "Missed" | null,',
+      '  "r": number | null (estimated realized R-multiple ONLY if visible from TP/SL box or P&L; else null),',
+      '  "risk": number | null (risk value ONLY if visible; else null),',
+      '  "model": "string (short setup description if visible, max 80 chars, else empty string)",',
+      '  "tags": string[] (max 5 concise tags like "Liquidity Sweep", "FVG", "Clean Execution", "FOMO"),',
+      '  "notes": "string (concise objective chart observation covering structure, liquidity, entry/SL/TP, max 500 chars)",',
+      '  "audit": {',
+      '    "verdict": "Valid" | "Incomplete" | "Invalid" | "Insufficient information",',
+      '    "summary": "string (1-2 calm analytical sentences evaluating setup quality under MSL rules)",',
+      '    "strengths": string[] (max 3 short bullets),',
+      '    "issues": string[] (max 3 short bullets),',
+      '    "missingChecks": string[] (max 4 short bullets of unconfirmed checks e.g. HTF bias, 5M MSS, displacement)',
+      '  }',
+      '}',
+      defaultMarket ? `Trader default market context: ${defaultMarket}` : '',
+      caption ? `Trader note: ${caption}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const candidates = [LITE_MODEL_NAME, FAST_MODEL_NAME, HYDROGEN_MODEL_NAME];
+    let lastErr: unknown = null;
+
+    for (const model of candidates) {
+      try {
+        const result = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { inlineData: { mimeType, data: base64Data } },
+                  { text: promptText },
+                ],
+              },
+            ],
+            config: {
+              responseMimeType: 'application/json',
+              thinkingConfig: {
+                thinkingLevel: model === LITE_MODEL_NAME ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+              },
+            },
+          }),
+          12000,
+          `${model} extract-trade`
+        );
+
+        const rawText = (result.text || '').trim();
+        const cleaned = rawText
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+        const auditRaw =
+          parsed.audit && typeof parsed.audit === 'object'
+            ? (parsed.audit as Record<string, unknown>)
+            : {};
+
+        const validVerdicts = ['Valid', 'Incomplete', 'Invalid', 'Insufficient information'];
+        const verdict = validVerdicts.includes(String(auditRaw.verdict))
+          ? String(auditRaw.verdict)
+          : 'Insufficient information';
+
+        const cleanStrArr = (val: unknown, max: number, maxLen: number): string[] =>
+          Array.isArray(val)
+            ? val
+                .map((x) => String(x || '').trim().slice(0, maxLen))
+                .filter(Boolean)
+                .slice(0, max)
+            : [];
+
+        const validDirs = ['Long', 'Short'];
+        const validSetups = ['Reversal', 'Continuation', 'Breakout', 'Other'];
+        const validSessions = ['London', 'New York', 'Asia', 'Overlap', 'Other'];
+        const validResults = ['Win', 'Loss', 'BE', 'Missed'];
+
+        const draft = {
+          pair: typeof parsed.pair === 'string' ? parsed.pair.trim().toUpperCase().slice(0, 24) : '',
+          direction: validDirs.includes(String(parsed.direction)) ? String(parsed.direction) : null,
+          setup: validSetups.includes(String(parsed.setup)) ? String(parsed.setup) : null,
+          session: validSessions.includes(String(parsed.session)) ? String(parsed.session) : null,
+          result: validResults.includes(String(parsed.result)) ? String(parsed.result) : null,
+          r:
+            typeof parsed.r === 'number' && Number.isFinite(parsed.r)
+              ? Math.round(parsed.r * 100) / 100
+              : null,
+          risk:
+            typeof parsed.risk === 'number' && Number.isFinite(parsed.risk) && parsed.risk >= 0
+              ? Math.round(parsed.risk * 100) / 100
+              : null,
+          model: typeof parsed.model === 'string' ? parsed.model.trim().slice(0, 80) : '',
+          tags: cleanStrArr(parsed.tags, 5, 32),
+          notes: typeof parsed.notes === 'string' ? parsed.notes.trim().slice(0, 600) : '',
+          audit: {
+            verdict,
+            summary:
+              typeof auditRaw.summary === 'string'
+                ? auditRaw.summary.trim().slice(0, 360)
+                : 'Screenshot analyzed. Verify missing fields before saving.',
+            strengths: cleanStrArr(auditRaw.strengths, 3, 140),
+            issues: cleanStrArr(auditRaw.issues, 3, 140),
+            missingChecks: cleanStrArr(auditRaw.missingChecks, 4, 120),
+          },
+        };
+
+        res.json({ ok: true, draft, model });
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    const formatted = formatGeminiError(lastErr);
+    res.status(formatted.status || 502).json({ error: formatted.message });
+  });
+
+  app.post('/api/ai/weekly-debrief', async (req, res) => {
+    const clientIp =
+      (req.headers['x-forwarded-for']?.toString().split(',')[0] || req.socket.remoteAddress || 'unknown').trim();
+    if (!checkChatRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please wait a moment and try again.' });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(500).json({ error: 'AI service is not configured on this server.' });
+      return;
+    }
+
+    const body = req.body as {
+      periodLabel?: unknown;
+      unit?: unknown;
+      journalName?: unknown;
+      summary?: Record<string, unknown>;
+      trades?: unknown[];
+    };
+
+    const periodLabel =
+      typeof body?.periodLabel === 'string' && body.periodLabel.trim()
+        ? body.periodLabel.trim().slice(0, 40)
+        : 'Last 7 days';
+    const unit = typeof body?.unit === 'string' ? body.unit.trim().slice(0, 12) : 'R';
+    const journalName =
+      typeof body?.journalName === 'string' ? body.journalName.trim().slice(0, 60) : '';
+    const summaryObj = body?.summary && typeof body.summary === 'object' ? body.summary : {};
+    const rawTrades = Array.isArray(body?.trades) ? body.trades.slice(0, 60) : [];
+
+    if (rawTrades.length === 0) {
+      res.status(400).json({ error: `No trades recorded in ${periodLabel.toLowerCase()} yet.` });
+      return;
+    }
+
+    const compactTrades = rawTrades.map((item) => {
+      const t = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+      return {
+        date: String(t.date || '').slice(0, 16),
+        pair: String(t.pair || '').slice(0, 20),
+        direction: String(t.direction || ''),
+        setup: String(t.setup || ''),
+        session: String(t.session || ''),
+        result: String(t.result || ''),
+        pnl: typeof t.r === 'number' && Number.isFinite(t.r) ? Math.round(t.r * 100) / 100 : 0,
+        tags: Array.isArray(t.tags) ? t.tags.slice(0, 4).map((x) => String(x || '').slice(0, 24)) : [],
+        notes: String(t.notes || '').slice(0, 140),
+      };
+    });
+
+    const promptText = [
+      'You are J.A.R.V.I.S., a calm, razor-sharp analytical trading performance coach.',
+      `Produce a concise executive performance debrief for the period: ${periodLabel}.`,
+      journalName ? `Journal: ${journalName}` : '',
+      `Primary unit: ${unit}`,
+      'Use ONLY the numbers and notes provided below. Do NOT fabricate trades, win rates, or exact prices.',
+      'Return a single strict JSON object matching this exact schema:',
+      '{',
+      '  "verdict": "Strong edge" | "Developing edge" | "Needs reset" | "Insufficient data",',
+      '  "headline": "string (1 crisp analytical sentence <= 95 chars summarizing the period)",',
+      '  "summary": "string (2-3 calm sentences covering net performance, discipline, and consistency)",',
+      '  "bestEdge": "string (1 concise sentence naming the strongest setup, session, pair, or habit)",',
+      '  "topLeak": "string (1 concise sentence naming the biggest cost/mistake or risk pattern; if none, say sample is clean)",',
+      '  "actionPlan": string[] (exactly 3 short, specific, actionable directives for next week, each <= 110 chars),',
+      '  "riskAlert": "string (optional short warning ONLY if there is drawdown, revenge trading, or low sample size; else empty string)"',
+      '}',
+      `Summary metrics: ${JSON.stringify(summaryObj)}`,
+      `Trades (${compactTrades.length}): ${JSON.stringify(compactTrades)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const candidates = [LITE_MODEL_NAME, FAST_MODEL_NAME, HYDROGEN_MODEL_NAME];
+    let lastErr: unknown = null;
+
+    for (const model of candidates) {
+      try {
+        const result = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts: [{ text: promptText }] }],
+            config: {
+              responseMimeType: 'application/json',
+              thinkingConfig: {
+                thinkingLevel: model === LITE_MODEL_NAME ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+              },
+            },
+          }),
+          12000,
+          `${model} weekly-debrief`
+        );
+
+        const rawText = (result.text || '').trim();
+        const cleaned = rawText
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+        const validVerdicts = [
+          'Strong edge',
+          'Developing edge',
+          'Needs reset',
+          'Insufficient data',
+        ];
+        const verdict = validVerdicts.includes(String(parsed.verdict))
+          ? String(parsed.verdict)
+          : 'Developing edge';
+        const actionPlan = Array.isArray(parsed.actionPlan)
+          ? parsed.actionPlan
+              .map((x) => String(x || '').trim().slice(0, 140))
+              .filter(Boolean)
+              .slice(0, 3)
+          : [];
+        const riskAlert =
+          typeof parsed.riskAlert === 'string' && parsed.riskAlert.trim()
+            ? parsed.riskAlert.trim().slice(0, 180)
+            : undefined;
+
+        res.json({
+          ok: true,
+          debrief: {
+            periodLabel,
+            verdict,
+            headline:
+              typeof parsed.headline === 'string' && parsed.headline.trim()
+                ? parsed.headline.trim().slice(0, 120)
+                : `${periodLabel} review ready.`,
+            summary:
+              typeof parsed.summary === 'string' && parsed.summary.trim()
+                ? parsed.summary.trim().slice(0, 480)
+                : 'Performance metrics summarized from your recorded trades.',
+            bestEdge:
+              typeof parsed.bestEdge === 'string' && parsed.bestEdge.trim()
+                ? parsed.bestEdge.trim().slice(0, 220)
+                : 'Continue collecting tagged setups to isolate your best edge.',
+            topLeak:
+              typeof parsed.topLeak === 'string' && parsed.topLeak.trim()
+                ? parsed.topLeak.trim().slice(0, 220)
+                : 'No recurring leak detected in this sample yet.',
+            actionPlan:
+              actionPlan.length > 0
+                ? actionPlan
+                : ['Protect daily risk limits.', 'Tag every trade with execution quality.', 'Review winners before next session.'],
+            ...(riskAlert ? { riskAlert } : {}),
+            generatedAt: new Date().toISOString(),
+            model,
+          },
+        });
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    const formatted = formatGeminiError(lastErr);
+    res.status(formatted.status || 502).json({ error: formatted.message });
+  });
+
   app.post('/api/ai/transcribe', async (req, res) => {
     const ai = getAiClient();
     if (!ai) {
       res.status(500).json({
-        error: 'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.',
+        error:
+          'GEMINI_API_KEY is not configured on this server. Use the Development URL or set GEMINI_API_KEY in your host environment variables.',
       });
       return;
     }
@@ -1672,7 +2215,8 @@ async function startServer() {
     const ai = getAiClient();
     if (!ai) {
       res.status(500).json({
-        error: 'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.',
+        error:
+          'GEMINI_API_KEY is not configured on this server. Use the Development URL or set GEMINI_API_KEY in your host environment variables.',
       });
       return;
     }

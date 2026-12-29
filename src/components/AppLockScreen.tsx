@@ -444,7 +444,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.02 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-0 z-[95] w-screen h-dvh flex flex-col justify-between bg-[#060a14] px-6 py-6 pt-safe pb-safe overflow-y-auto select-none"
+      className="fixed inset-0 z-[95] w-screen h-dvh flex flex-col justify-between bg-[var(--j-bg)] px-6 py-6 pt-safe pb-safe overflow-y-auto select-none"
     >
       {/* Subtle Ambient Glow (GPU-light radial gradient without blur filter) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -467,20 +467,20 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
           <div
             className={`h-14 w-14 rounded-2xl border flex items-center justify-center transition-colors duration-150 ${
               unlockedSuccess
-                ? 'bg-[#47dca0]/20 border-[#47dca0] text-[#47dca0] shadow-[0_0_24px_rgba(71,220,160,0.4)]'
+                ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent)] text-[var(--j-accent)] shadow-[0_0_24px_rgba(71,220,160,0.4)]'
                 : errorMsg || cooldownSec > 0
-                ? 'bg-[#ff7d91]/15 border-[#ff7d91]/50 text-[#ff7d91]'
+                ? 'bg-[var(--j-error-soft)] border-[var(--j-error)]/50 text-[var(--j-error)]'
                 : bioBusyModality
-                ? 'bg-[#47dca0]/15 border-[#47dca0]/50 text-[#8df0c0]'
-                : 'bg-white/[0.06] border-white/[0.12] text-[#8df0c0]'
+                ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                : 'bg-[var(--j-surface)] border-[var(--j-border-strong)] text-[var(--j-accent)]'
             }`}
           >
             {unlockedSuccess ? (
               <Unlock className="w-6 h-6" />
             ) : bioBusyModality === 'faceId' ? (
-              <ScanFace className="w-6 h-6 text-[#8df0c0]" />
+              <ScanFace className="w-6 h-6 text-[var(--j-accent)]" />
             ) : bioBusyModality ? (
-              <Loader2 className="w-6 h-6 animate-spin text-[#47dca0]" />
+              <Loader2 className="w-6 h-6 animate-spin text-[var(--j-accent)]" />
             ) : pinConfigured ? (
               <Lock className="w-6 h-6" />
             ) : (
@@ -496,7 +496,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="font-display text-xl font-bold tracking-tight text-[#eef3fb] truncate max-w-[280px]"
+                className="font-display text-xl font-bold tracking-tight text-[var(--j-text)] truncate max-w-[280px]"
               >
                 {resolvedAccountName || 'Private Vault'}
               </motion.h1>
@@ -504,12 +504,12 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
             <p
               className={`text-xs font-medium tabular-nums ${
                 unlockedSuccess
-                  ? 'text-[#47dca0]'
+                  ? 'text-[var(--j-accent)]'
                   : cooldownSec > 0
-                  ? 'text-[#ff7d91]'
+                  ? 'text-[var(--j-error)]'
                   : bioBusyModality
-                  ? 'text-[#8df0c0]'
-                  : 'text-[#8b9ab0]'
+                  ? 'text-[var(--j-accent)]'
+                  : 'text-[var(--j-text-muted)]'
               }`}
             >
               {subtitle}
@@ -526,26 +526,26 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 disabled={Boolean(bioBusyModality)}
                 className={`rounded-2xl border p-4 flex flex-col items-center gap-2.5 transition ${
                   enrolled.fingerprint
-                    ? 'border-[#47dca0]/50 bg-[#47dca0]/10'
-                    : 'border-white/[0.12] bg-white/[0.04] hover:border-[#47dca0]/40'
+                    ? 'border-[var(--j-accent-border)] bg-[var(--j-accent-soft)]'
+                    : 'border-[var(--j-border-strong)] bg-white/[0.04] hover:border-[var(--j-accent-border)]'
                 }`}
               >
                 <span
                   className={`h-11 w-11 rounded-full border flex items-center justify-center transition ${
                     enrolled.fingerprint
-                      ? 'bg-[#47dca0]/20 border-[#47dca0]/60 text-[#8df0c0]'
-                      : 'bg-white/[0.06] border-white/[0.12] text-[#8df0c0]'
+                      ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent)]/60 text-[var(--j-accent)]'
+                      : 'bg-[var(--j-surface)] border-[var(--j-border-strong)] text-[var(--j-accent)]'
                   }`}
                 >
                   {bioBusyModality === 'fingerprint' ? (
-                    <Loader2 className="w-5 h-5 animate-spin text-[#47dca0]" />
+                    <Loader2 className="w-5 h-5 animate-spin text-[var(--j-accent)]" />
                   ) : enrolled.fingerprint ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#47dca0]" />
+                    <CheckCircle2 className="w-5 h-5 text-[var(--j-accent)]" />
                   ) : (
                     <Fingerprint className="w-5 h-5" />
                   )}
                 </span>
-                <span className="text-xs font-semibold text-[#eef3fb]">
+                <span className="text-xs font-semibold text-[var(--j-text)]">
                   {enrolled.fingerprint ? 'Fingerprint linked' : 'Fingerprint'}
                 </span>
               </button>
@@ -556,26 +556,26 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 disabled={Boolean(bioBusyModality)}
                 className={`rounded-2xl border p-4 flex flex-col items-center gap-2.5 transition ${
                   enrolled.faceId
-                    ? 'border-[#8ebeff]/50 bg-[#8ebeff]/10'
-                    : 'border-white/[0.12] bg-white/[0.04] hover:border-[#8ebeff]/40'
+                    ? 'border-[var(--j-accent-border)] bg-[var(--j-accent-soft)]'
+                    : 'border-[var(--j-border-strong)] bg-white/[0.04] hover:border-[var(--j-accent-border)]'
                 }`}
               >
                 <span
                   className={`h-11 w-11 rounded-full border flex items-center justify-center transition ${
                     enrolled.faceId
-                      ? 'bg-[#8ebeff]/20 border-[#8ebeff]/60 text-[#eef3fb]'
-                      : 'bg-white/[0.06] border-white/[0.12] text-[#8ebeff]'
+                      ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-text)]'
+                      : 'bg-[var(--j-surface)] border-[var(--j-border-strong)] text-[var(--j-accent)]'
                   }`}
                 >
                   {bioBusyModality === 'faceId' ? (
-                    <Loader2 className="w-5 h-5 animate-spin text-[#8ebeff]" />
+                    <Loader2 className="w-5 h-5 animate-spin text-[var(--j-accent)]" />
                   ) : enrolled.faceId ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#8ebeff]" />
+                    <CheckCircle2 className="w-5 h-5 text-[var(--j-accent)]" />
                   ) : (
                     <ScanFace className="w-5 h-5" />
                   )}
                 </span>
-                <span className="text-xs font-semibold text-[#eef3fb]">
+                <span className="text-xs font-semibold text-[var(--j-text)]">
                   {enrolled.faceId ? 'Face ID linked' : 'Face ID'}
                 </span>
               </button>
@@ -583,7 +583,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
 
             {(errorMsg || infoMsg) && (
               <p
-                className={`text-xs ${errorMsg ? 'text-[#ff7d91]' : 'text-[#8df0c0]'}`}
+                className={`text-xs ${errorMsg ? 'text-[var(--j-error)]' : 'text-[var(--j-accent)]'}`}
                 role={errorMsg ? 'alert' : 'status'}
               >
                 {errorMsg || infoMsg}
@@ -593,7 +593,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
             <button
               type="button"
               onClick={completeUnlockInstant}
-              className="w-full min-h-[44px] rounded-xl bg-[#47dca0] text-sm font-bold text-[#051612] hover:bg-[#62e4b0] active:scale-[0.98] transition"
+              className="w-full min-h-[44px] rounded-xl bg-[var(--j-accent)] text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 active:scale-[0.98] transition"
             >
               {enrolled.hasAny ? 'Continue' : 'Skip for now'}
             </button>
@@ -618,10 +618,10 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                       key={slot}
                       className={`h-3.5 w-3.5 rounded-full border transition-all duration-100 ${
                         errorMsg
-                          ? 'border-[#ff7d91] bg-[#ff7d91]/30'
+                          ? 'border-[var(--j-error)] bg-[var(--j-error-soft)]'
                           : filled
-                          ? 'border-[#47dca0] bg-[#47dca0] scale-110 shadow-[0_0_12px_rgba(71,220,160,0.65)]'
-                          : 'border-white/25 bg-white/[0.06]'
+                          ? 'border-[var(--j-accent)] bg-[var(--j-accent)] scale-110 shadow-[0_0_12px_rgba(71,220,160,0.65)]'
+                          : 'border-white/25 bg-[var(--j-surface)]'
                       }`}
                     />
                   );
@@ -630,15 +630,15 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
 
               <div className="min-h-[18px] px-2">
                 {errorMsg ? (
-                  <p className="text-xs font-medium text-[#ff7d91] tabular-nums" role="alert">
+                  <p className="text-xs font-medium text-[var(--j-error)] tabular-nums" role="alert">
                     {errorMsg}
                   </p>
                 ) : infoMsg ? (
-                  <p className="text-xs font-medium text-[#8df0c0] leading-snug" role="status">
+                  <p className="text-xs font-medium text-[var(--j-accent)] leading-snug" role="status">
                     {infoMsg}
                   </p>
                 ) : failedCount > 0 ? (
-                  <p className="text-[11px] text-[#7f8fa8] tabular-nums">
+                  <p className="text-[11px] text-[var(--j-text-muted)] tabular-nums">
                     {failedCount} failed attempt{failedCount === 1 ? '' : 's'}
                   </p>
                 ) : null}
@@ -653,7 +653,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                   type="button"
                   {...bindDigitHandlers(num)}
                   disabled={busy || Boolean(bioBusyModality) || cooldownSec > 0}
-                  className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full bg-white/[0.06] border border-white/[0.12] font-display text-2xl font-semibold tabular-nums text-[#eef3fb] hover:bg-white/[0.11] hover:border-white/[0.22] active:scale-92 active:bg-[#47dca0]/20 active:border-[#47dca0]/50 transition-all duration-75 touch-manipulation"
+                  className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full bg-[var(--j-surface)] border border-[var(--j-border-strong)] font-display text-2xl font-semibold tabular-nums text-[var(--j-text)] hover:bg-white/[0.11] hover:border-white/[0.22] active:scale-92 active:bg-[var(--j-accent-soft)] active:border-[var(--j-accent-border)] transition-all duration-75 touch-manipulation"
                 >
                   {num}
                 </button>
@@ -663,7 +663,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 type="button"
                 onClick={handleClearOrRestartSetup}
                 disabled={busy || (!digits && setupFirstPin === null && !pendingEnrollAfterPin)}
-                className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full text-xs font-medium text-[#8b9ab0] hover:text-[#eef3fb] disabled:opacity-25 active:scale-90 transition"
+                className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full text-xs font-medium text-[var(--j-text-muted)] hover:text-[var(--j-text)] disabled:opacity-25 active:scale-90 transition"
               >
                 {!pinConfigured && setupFirstPin !== null ? 'Reset' : 'Clear'}
               </button>
@@ -672,7 +672,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 type="button"
                 {...bindDigitHandlers('0')}
                 disabled={busy || Boolean(bioBusyModality) || cooldownSec > 0}
-                className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full bg-white/[0.06] border border-white/[0.12] font-display text-2xl font-semibold tabular-nums text-[#eef3fb] hover:bg-white/[0.11] hover:border-white/[0.22] active:scale-92 active:bg-[#47dca0]/20 active:border-[#47dca0]/50 transition-all duration-75 touch-manipulation"
+                className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full bg-[var(--j-surface)] border border-[var(--j-border-strong)] font-display text-2xl font-semibold tabular-nums text-[var(--j-text)] hover:bg-white/[0.11] hover:border-white/[0.22] active:scale-92 active:bg-[var(--j-accent-soft)] active:border-[var(--j-accent-border)] transition-all duration-75 touch-manipulation"
               >
                 0
               </button>
@@ -682,7 +682,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                 onClick={handleBackspace}
                 disabled={busy || digits.length === 0}
                 aria-label="Delete last digit"
-                className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full flex items-center justify-center text-[#9aa8be] hover:text-[#eef3fb] disabled:opacity-25 active:scale-90 transition"
+                className="h-[64px] w-[64px] sm:h-[68px] sm:w-[68px] rounded-full flex items-center justify-center text-[var(--j-text-secondary)] hover:text-[var(--j-text)] disabled:opacity-25 active:scale-90 transition"
               >
                 <Delete className="w-5 h-5" />
               </button>
@@ -697,8 +697,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                   disabled={busy || Boolean(bioBusyModality)}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
                     enrolled.fingerprint
-                      ? 'border-[#47dca0]/35 bg-[#47dca0]/10 text-[#8df0c0] hover:border-[#47dca0]/60'
-                      : 'border-white/[0.1] bg-white/[0.04] text-[#8b9ab0] hover:text-[#eef3fb]'
+                      ? 'border-[var(--j-accent-border)] bg-[var(--j-accent-soft)] text-[var(--j-accent)] hover:border-[var(--j-accent)]/60'
+                      : 'border-white/[0.1] bg-white/[0.04] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                   }`}
                 >
                   <Fingerprint className="w-4 h-4" />
@@ -710,8 +710,8 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
                   disabled={busy || Boolean(bioBusyModality)}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
                     enrolled.faceId
-                      ? 'border-[#8ebeff]/35 bg-[#8ebeff]/10 text-[#8ebeff] hover:border-[#8ebeff]/60'
-                      : 'border-white/[0.1] bg-white/[0.04] text-[#8b9ab0] hover:text-[#eef3fb]'
+                      ? 'border-[var(--j-accent-border)] bg-[var(--j-accent-soft)] text-[var(--j-accent)] hover:border-[var(--j-accent)]'
+                      : 'border-white/[0.1] bg-white/[0.04] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                   }`}
                 >
                   <ScanFace className="w-4 h-4" />
@@ -729,27 +729,27 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
-            className="text-xs font-medium text-[#7c8ca6] hover:text-[#8df0c0] transition"
+            className="text-xs font-medium text-[var(--j-text-muted)] hover:text-[var(--j-accent)] transition"
           >
             Forgot PIN?
           </button>
         )}
 
         {confirmReset && (
-          <div className="rounded-2xl border border-white/[0.12] bg-white/[0.05] p-3 space-y-2 text-center">
-            <p className="text-xs text-[#c9d4e7]">Reset 4-digit PIN &amp; biometrics?</p>
+          <div className="rounded-2xl border border-[var(--j-border-strong)] bg-white/[0.05] p-3 space-y-2 text-center">
+            <p className="text-xs text-[var(--j-text-secondary)]">Reset 4-digit PIN &amp; biometrics?</p>
             <div className="flex items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="min-h-[34px] rounded-xl px-3.5 text-xs font-medium text-[#8b9ab0] hover:text-[#eef3fb]"
+                className="min-h-[34px] rounded-xl px-3.5 text-xs font-medium text-[var(--j-text-muted)] hover:text-[var(--j-text)]"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleResetPin}
-                className="min-h-[34px] inline-flex items-center gap-1 rounded-xl bg-[#47dca0] px-3.5 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] transition"
+                className="min-h-[34px] inline-flex items-center gap-1 rounded-xl bg-[var(--j-accent)] px-3.5 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 transition"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset</span>
@@ -758,7 +758,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
           </div>
         )}
 
-        <p className="text-[11px] text-[#6d7d96]">
+        <p className="text-[11px] text-[var(--j-text-muted)]">
           Encrypted local vault · Developed by ANDROID
         </p>
       </footer>

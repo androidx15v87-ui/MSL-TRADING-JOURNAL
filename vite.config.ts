@@ -12,10 +12,11 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        useCredentials: true,
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'MSL Trading Journal v11',
+          name: 'MSL Trading Journal v11.0.0',
           short_name: 'MSL Journal',
           description: 'Private, local-first, offline-ready trading journal. Read the market. Respect the plan.',
           theme_color: '#080d18',
@@ -82,7 +83,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

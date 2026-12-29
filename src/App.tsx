@@ -10,6 +10,7 @@ import React, {
 import { AnimatePresence, motion } from 'motion/react';
 import { AppLockScreen } from './components/AppLockScreen';
 import { ConfirmModal } from './components/ConfirmModal';
+import { CsvImportModal } from './components/CsvImportModal';
 import { EntrySplash } from './components/EntrySplash';
 import { JournalModal } from './components/JournalModal';
 import { Layout } from './components/Layout';
@@ -27,6 +28,7 @@ import {
 } from './lib/appLock';
 import { createDefaultState, QUOTES, type QuoteItem } from './data/quotes';
 import {
+  calculateDailyGuardrailStatus,
   calculateJournalSummary,
   formatTradePnL,
   formatTradeRisk,
@@ -38,18 +40,35 @@ import {
   normalizeMetricUnit,
 } from './lib/calculations';
 import {
+  extractTradeFromScreenshot,
+  loadAIConversations,
+  saveAIConversations,
+} from './lib/aiClient';
+import {
+  loadAIProjects,
+  loadAISettings,
+  saveAIProjects,
+  saveAISettings,
+} from './lib/aiWorkspace';
+import {
   loadAIMemories,
   removeAIMemory,
   saveAIMemories,
+  updateAIMemoryById,
   upsertAIMemory,
 } from './lib/aiMemory';
 import {
+  cloudDeleteAIConversation,
   cloudDeleteAIMemory,
+  cloudDeleteAIProject,
   cloudDeleteField,
   cloudDeleteModel,
   cloudDeleteTrade,
   cloudReplaceFullJournal,
+  cloudSaveAIConversation,
   cloudSaveAIMemory,
+  cloudSaveAIProject,
+  cloudSaveAISettings,
   cloudSaveAlarmsAndSettings,
   cloudSaveField,
   cloudSaveJournal,
@@ -60,6 +79,9 @@ import {
   cloudSoftDeleteJournal,
   ensureCloudWorkspace,
   mergeMissingLocalTradesToCloud,
+  subscribeToCloudAIConversations,
+  subscribeToCloudAIProjects,
+  subscribeToCloudAISettings,
   subscribeToCloudJournal,
   subscribeToCloudMemories,
 } from './lib/cloudSync';
@@ -88,8 +110,11 @@ import { OverviewScreen } from './screens/OverviewScreen';
 import type {
   AIAppAction,
   AIAppActionResult,
+  AIConversation,
   AIMemoryCategory,
   AIMemoryItem,
+  AIProject,
+  AISettings,
   CustomField,
   Direction,
   GlassTheme,
@@ -103,6 +128,8 @@ import type {
   SetupType,
   Trade,
   TradeOutcome,
+  TradeScreenshot,
+  TradeScreenshotAudit,
   TradingJournal,
   TradingModel,
   UserProfile,
@@ -211,6 +238,11 @@ export default function App() {
   const [activePage, setActivePage] = useState<PageId>('dashboard');
   const [aiMounted, setAiMounted] = useState(false);
   const [memories, setMemories] = useState<AIMemoryItem[]>(() => loadAIMemories());
+  const [aiSettings, setAiSettings] = useState<AISettings>(() => loadAISettings());
+  const [aiProjects, setAiProjects] = useState<AIProject[]>(() => loadAIProjects());
+  const [aiConversations, setAiConversations] = useState<AIConversation[]>(() =>
+    loadAIConversations()
+  );
   const [quote, setQuote] = useState<QuoteItem>(() => randomQuote());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -218,12 +250,17 @@ export default function App() {
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [draftTemplate, setDraftTemplate] = useState<Trade | null>(null);
+  const [draftInitialImages, setDraftInitialImages] = useState<TradeScreenshot[]>([]);
+  const [draftInitialAudit, setDraftInitialAudit] = useState<TradeScreenshotAudit | null>(null);
+  const [draftingTradeFromImage, setDraftingTradeFromImage] = useState(false);
+  const [queuedJarvisPrompt, setQueuedJarvisPrompt] = useState<string | null>(null);
   const [modalInitialDate, setModalInitialDate] = useState<string | undefined>(undefined);
   const [viewingTrade, setViewingTrade] = useState<Trade | null>(null);
   const [tradeToDelete, setTradeToDelete] = useState<Trade | null>(null);
   const [journalModalOpen, setJournalModalOpen] = useState(false);
   const [editingJournal, setEditingJournal] = useState<TradingJournal | null>(null);
   const [journalToDelete, setJournalToDelete] = useState<TradingJournal | null>(null);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   const activeJournals = useMemo(
     () => (state.journals || []).filter((j) => !j.isDeleted),
@@ -273,6 +310,21 @@ export default function App() {
     [scopedTrades]
   );
 
+  const sortedScopedTrades = useMemo(
+    () => [...scopedTrades].sort((a, b) => b.date.localeCompare(a.date)),
+    [scopedTrades]
+  );
+
+  const dailyGuardrail = useMemo(
+    () => calculateDailyGuardrailStatus(scopedTrades, state.settings),
+    [scopedTrades, state.settings]
+  );
+
+  const viewingTradeIndex = useMemo(
+    () => (viewingTrade ? sortedScopedTrades.findIndex((t) => t.id === viewingTrade.id) : -1),
+    [sortedScopedTrades, viewingTrade]
+  );
+
   const {
     user,
     authReady,
@@ -292,12 +344,25 @@ export default function App() {
   stateRef.current = state;
   const memoriesRef = useRef<AIMemoryItem[]>(memories);
   memoriesRef.current = memories;
+  const aiSettingsRef = useRef<AISettings>(aiSettings);
+  aiSettingsRef.current = aiSettings;
+  const aiProjectsRef = useRef<AIProject[]>(aiProjects);
+  aiProjectsRef.current = aiProjects;
+  const aiConversationsRef = useRef<AIConversation[]>(aiConversations);
+  aiConversationsRef.current = aiConversations;
   const userRef = useRef(user);
   userRef.current = user;
   const mergedForSessionRef = useRef<string | null>(null);
   const previousPageRef = useRef<PageId>('dashboard');
 
+  useEffect(() => {
+    document.documentElement.dataset.appTheme = aiSettings.theme;
+  }, [aiSettings.theme]);
+
   const handleNavigate = useCallback((nextPage: PageId) => {
+    if (nextPage === 'ai') {
+      void fetch('/api/health?warm=1', { keepalive: true }).catch(() => {});
+    }
     setActivePage((current) => {
       if (nextPage === 'ai' && current !== 'ai') {
         previousPageRef.current = current;
@@ -373,12 +438,12 @@ export default function App() {
     if (activePage === 'ai') setAiMounted(true);
   }, [activePage, hydrated]);
 
-  // Gently warm AI endpoint only after splash & lock clear so startup stays 0-lag on mobile
+  // Gently warm AI endpoint after splash & lock clear so startup stays 0-lag on mobile
   useEffect(() => {
     if (!hydrated || showSplash || isLocked) return;
     const timer = window.setTimeout(() => {
       void fetch('/api/health?warm=1', { keepalive: true }).catch(() => {});
-    }, 1000);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [hydrated, isLocked, showSplash]);
 
@@ -407,7 +472,13 @@ export default function App() {
     let cancelled = false;
     let unsub: (() => void) | null = null;
     let unsubMemories: (() => void) | null = null;
+    let unsubAIProjects: (() => void) | null = null;
+    let unsubAIConversations: (() => void) | null = null;
+    let unsubAISettings: (() => void) | null = null;
     let pushedLocalMemories = false;
+    let pushedLocalAIProjects = false;
+    let pushedLocalAIConversations = false;
+    let pushedLocalAISettings = false;
     const preSyncSnapshot = stateRef.current;
 
     void loadPlaybookChecks(user.uid).then((userChecks) => {
@@ -532,6 +603,66 @@ export default function App() {
           setMemories(cloudMemories);
           saveAIMemories(cloudMemories);
         });
+
+        unsubAISettings = subscribeToCloudAISettings(user.uid, (cloudSettings) => {
+          if (cancelled) return;
+          if (!cloudSettings) {
+            if (!pushedLocalAISettings) {
+              pushedLocalAISettings = true;
+              void cloudSaveAISettings(user.uid, aiSettingsRef.current).catch(() => {});
+            }
+            return;
+          }
+          pushedLocalAISettings = true;
+          setAiSettings(cloudSettings);
+          saveAISettings(cloudSettings);
+        });
+
+        unsubAIProjects = subscribeToCloudAIProjects(user.uid, (cloudProjects) => {
+          if (cancelled) return;
+          if (!pushedLocalAIProjects) {
+            pushedLocalAIProjects = true;
+            const cloudIds = new Set(cloudProjects.map((p) => p.id));
+            const localOnly = aiProjectsRef.current.filter((p) => !cloudIds.has(p.id));
+            for (const proj of localOnly) {
+              void cloudSaveAIProject(user.uid, proj).catch(() => {});
+            }
+            if (localOnly.length > 0) {
+              const merged = [...localOnly, ...cloudProjects];
+              setAiProjects(merged);
+              saveAIProjects(merged);
+              return;
+            }
+          }
+          setAiProjects(cloudProjects);
+          saveAIProjects(cloudProjects);
+        });
+
+        unsubAIConversations = subscribeToCloudAIConversations(user.uid, (cloudConvs) => {
+          if (cancelled) return;
+          if (!pushedLocalAIConversations) {
+            pushedLocalAIConversations = true;
+            const cloudIds = new Set(cloudConvs.map((c) => c.id));
+            const localOnly = aiConversationsRef.current.filter(
+              (c) => !cloudIds.has(c.id) && c.messages.length > 0
+            );
+            for (const conv of localOnly) {
+              void cloudSaveAIConversation(user.uid, conv).catch(() => {});
+            }
+            if (localOnly.length > 0) {
+              const merged = [...localOnly, ...cloudConvs].sort((a, b) =>
+                b.updatedAt.localeCompare(a.updatedAt)
+              );
+              setAiConversations(merged);
+              saveAIConversations(merged);
+              return;
+            }
+          }
+          setAiConversations(cloudConvs);
+          if (cloudConvs.length > 0) {
+            saveAIConversations(cloudConvs);
+          }
+        });
       } catch (err) {
         if (cancelled) return;
         const msg = formatCloudErrorMessage(err);
@@ -551,14 +682,17 @@ export default function App() {
       }
       if (unsub) unsub();
       if (unsubMemories) unsubMemories();
+      if (unsubAISettings) unsubAISettings();
+      if (unsubAIProjects) unsubAIProjects();
+      if (unsubAIConversations) unsubAIConversations();
     };
   }, [hydrated, authReady, user, setCloudStatus, setCloudError, showToast]);
 
-  // Two-act 6-second Liquid-Glass Entry Choreography (0-3.0s Monogram Seal -> 3.0-6.0s Trajectory & Conviction)
+  // Two-act 3.6-second Liquid-Glass Entry Choreography (tap anywhere once hydrated to enter immediately)
   useEffect(() => {
     const t2 = window.setTimeout(() => {
       setSplashPhase(2);
-    }, 3000);
+    }, 1800);
     return () => {
       window.clearTimeout(t2);
     };
@@ -567,7 +701,7 @@ export default function App() {
   useEffect(() => {
     if (!hydrated) return;
     const elapsed = Date.now() - splashStartRef.current;
-    const remaining = Math.max(0, 6000 - elapsed);
+    const remaining = Math.max(0, 3600 - elapsed);
     const timer = window.setTimeout(() => {
       recordUserActivity(true);
       setShowSplash(false);
@@ -579,7 +713,11 @@ export default function App() {
   useEffect(() => {
     if (showSplash || isLocked) return;
 
+    let lastActivityRecordedAt = 0;
     const onActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityRecordedAt < 2000) return;
+      lastActivityRecordedAt = now;
       recordUserActivity();
     };
 
@@ -608,7 +746,7 @@ export default function App() {
       window.addEventListener(evt, onActivity, { passive: true });
     }
     document.addEventListener('visibilitychange', onVisibilityChange);
-    const interval = window.setInterval(checkInactivityLock, 1000);
+    const interval = window.setInterval(checkInactivityLock, 2000);
 
     return () => {
       for (const evt of activityEvents) {
@@ -619,7 +757,7 @@ export default function App() {
     };
   }, [isLocked, showSplash]);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K opens KAIROS AI; N opens Log Trade modal outside inputs
+  // Global keyboard shortcuts: Cmd/Ctrl+K or / opens KAIROS AI; N opens Log Trade modal outside inputs
   useEffect(() => {
     if (showSplash || isLocked) return;
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -633,7 +771,10 @@ export default function App() {
             target.isContentEditable)
       );
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (
+        ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') ||
+        (!inEditable && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/')
+      ) {
         e.preventDefault();
         setAiMounted(true);
         handleNavigate('ai');
@@ -866,6 +1007,8 @@ export default function App() {
       }
       setEditingTrade(null);
       setDraftTemplate(null);
+      setDraftInitialImages([]);
+      setDraftInitialAudit(null);
       setModalInitialDate(dateIso);
       setTradeModalOpen(true);
     },
@@ -875,6 +1018,8 @@ export default function App() {
   const handleEditTrade = (trade: Trade) => {
     setViewingTrade(null);
     setDraftTemplate(null);
+    setDraftInitialImages([]);
+    setDraftInitialAudit(null);
     setEditingTrade(trade);
     setModalInitialDate(undefined);
     setTradeModalOpen(true);
@@ -883,10 +1028,141 @@ export default function App() {
   const handleDuplicateTrade = (trade: Trade) => {
     setViewingTrade(null);
     setEditingTrade(null);
+    setDraftInitialImages([]);
+    setDraftInitialAudit(null);
     setDraftTemplate(trade);
     setModalInitialDate(undefined);
     setTradeModalOpen(true);
   };
+
+  const handleSyncAISettings = useCallback((next: AISettings) => {
+    setAiSettings(next);
+    saveAISettings(next);
+    document.documentElement.dataset.appTheme = next.theme;
+    const uid = userRef.current?.uid;
+    if (uid) {
+      void cloudSaveAISettings(uid, next).catch(() => {});
+    }
+  }, []);
+
+  const handleChangeAppTheme = useCallback(
+    (theme: 'dark' | 'light') => {
+      const next: AISettings = { ...aiSettingsRef.current, theme };
+      handleSyncAISettings(next);
+    },
+    [handleSyncAISettings]
+  );
+
+  const handleToggleAppTheme = useCallback(() => {
+    handleChangeAppTheme(aiSettingsRef.current.theme === 'dark' ? 'light' : 'dark');
+  }, [handleChangeAppTheme]);
+
+  const handleSyncSaveAIProject = useCallback((project: AIProject) => {
+    setAiProjects((prev) => {
+      const next = [project, ...prev.filter((p) => p.id !== project.id)];
+      saveAIProjects(next);
+      return next;
+    });
+    const uid = userRef.current?.uid;
+    if (uid) {
+      void cloudSaveAIProject(uid, project).catch(() => {});
+    }
+  }, []);
+
+  const handleSyncDeleteAIProject = useCallback((projectId: string) => {
+    setAiProjects((prev) => {
+      const next = prev.filter((p) => p.id !== projectId);
+      saveAIProjects(next);
+      return next;
+    });
+    const uid = userRef.current?.uid;
+    if (uid) {
+      void cloudDeleteAIProject(uid, projectId).catch(() => {});
+    }
+  }, []);
+
+  const handleSyncSaveAIConversation = useCallback((conv: AIConversation) => {
+    setAiConversations((prev) => {
+      const next = [conv, ...prev.filter((c) => c.id !== conv.id)];
+      return next;
+    });
+    const uid = userRef.current?.uid;
+    if (uid && conv.messages.length > 0) {
+      void cloudSaveAIConversation(uid, conv).catch(() => {});
+    }
+  }, []);
+
+  const handleSyncDeleteAIConversation = useCallback((convId: string) => {
+    setAiConversations((prev) => prev.filter((c) => c.id !== convId));
+    const uid = userRef.current?.uid;
+    if (uid) {
+      void cloudDeleteAIConversation(uid, convId).catch(() => {});
+    }
+  }, []);
+
+  const handleDraftTradeFromImage = useCallback(
+    async (att: { dataUrl: string; name: string }, caption: string) => {
+      if (draftingTradeFromImage) return;
+      const currentActiveId = resolveActiveJournalId(
+        stateRef.current.journals || [],
+        stateRef.current.activeJournalId
+      );
+      if (!currentActiveId) {
+        setEditingJournal(null);
+        setJournalModalOpen(true);
+        showToast('Create a journal first to draft a trade.');
+        return;
+      }
+      setDraftingTradeFromImage(true);
+      showToast('Analyzing screenshot for MSL trade draft…');
+      try {
+        const { draft } = await extractTradeFromScreenshot(att.dataUrl, {
+          caption,
+          defaultMarket: stateRef.current.profile.market,
+        });
+        const nowIso = new Date().toISOString();
+        const shot: TradeScreenshot = {
+          id: generateId(),
+          name: att.name || 'chart-screenshot.jpg',
+          dataUrl: att.dataUrl,
+          createdAt: nowIso,
+        };
+        const template: Trade = {
+          id: generateId(),
+          journalId: currentActiveId,
+          date: localDateTime(),
+          pair: draft.pair || stateRef.current.profile.market || '',
+          direction: draft.direction || 'Long',
+          setup: draft.setup || 'Reversal',
+          session: draft.session || 'London',
+          result: draft.result || 'BE',
+          r: typeof draft.r === 'number' ? draft.r : 0,
+          risk: typeof draft.risk === 'number' ? draft.risk : 1,
+          model: draft.model || 'M1',
+          notes: draft.notes || '',
+          tags: Array.isArray(draft.tags) ? draft.tags : [],
+          custom: {},
+          images: [shot],
+          createdAt: nowIso,
+        };
+        setEditingTrade(null);
+        setModalInitialDate(undefined);
+        setDraftTemplate(template);
+        setDraftInitialImages([shot]);
+        setDraftInitialAudit(draft.audit || null);
+        setTradeModalOpen(true);
+        if (activePage === 'ai') {
+          setActivePage(previousPageRef.current || 'dashboard');
+        }
+        showToast('Trade draft ready with MSL audit.');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not analyze screenshot.');
+      } finally {
+        setDraftingTradeFromImage(false);
+      }
+    },
+    [activePage, draftingTradeFromImage, showToast]
+  );
 
   const handleSaveTrade = async (trade: Trade) => {
     const resolvedId =
@@ -905,6 +1181,8 @@ export default function App() {
     setTradeModalOpen(false);
     setEditingTrade(null);
     setDraftTemplate(null);
+    setDraftInitialImages([]);
+    setDraftInitialAudit(null);
 
     if (user) {
       try {
@@ -915,6 +1193,41 @@ export default function App() {
       }
     } else {
       showToast('Trade saved to device storage.');
+    }
+  };
+
+  const handleImportCSVTrades = async (imported: Trade[]) => {
+    if (imported.length === 0) return;
+    const resolvedId = resolveActiveJournalId(
+      stateRef.current.journals || [],
+      stateRef.current.activeJournalId
+    );
+    const prepared = imported.map((t) =>
+      resolvedId ? { ...t, journalId: t.journalId || resolvedId } : t
+    );
+
+    await Promise.all(prepared.map((t) => saveTradeRecord(t)));
+    setState((prev) => ({
+      ...prev,
+      trades: [...prepared, ...prev.trades],
+    }));
+
+    if (user) {
+      let failed = 0;
+      for (const t of prepared) {
+        try {
+          await cloudSaveTrade(user.uid, t);
+        } catch {
+          failed += 1;
+        }
+      }
+      if (failed > 0) {
+        showToast(`Imported ${prepared.length} trades locally (${failed} failed cloud sync).`);
+      } else {
+        showToast(`Imported & synced ${prepared.length} trade${prepared.length === 1 ? '' : 's'} from CSV.`);
+      }
+    } else {
+      showToast(`Imported ${prepared.length} trade${prepared.length === 1 ? '' : 's'} from CSV.`);
     }
   };
 
@@ -1179,7 +1492,7 @@ export default function App() {
             }
             const label = `Logged ${newTrade.pair} ${newTrade.direction} (${newTrade.result} ${formatTradePnL(newTrade)})`;
             results.push({ name: action.name, label, ok: true });
-            showToast(`KAIROS: ${label}`);
+            showToast(`J.A.R.V.I.S.: ${label}`);
           } else if (action.name === 'update_trade') {
             const targetId = String(action.args.tradeId || '').trim();
             const existing = stateRef.current.trades.find((t) => t.id === targetId);
@@ -1239,7 +1552,7 @@ export default function App() {
             }
             const label = `Updated ${updated.pair} (${updated.result} ${formatTradePnL(updated)})`;
             results.push({ name: action.name, label, ok: true });
-            showToast(`KAIROS: ${label}`);
+            showToast(`J.A.R.V.I.S.: ${label}`);
           } else if (action.name === 'delete_trade') {
             const targetId = String(action.args.tradeId || '').trim();
             const existing = stateRef.current.trades.find((t) => t.id === targetId);
@@ -1261,7 +1574,7 @@ export default function App() {
             }
             const label = `Deleted ${existing.pair} (${formatTradePnL(existing)})`;
             results.push({ name: action.name, label, ok: true });
-            showToast(`KAIROS: ${label}`);
+            showToast(`J.A.R.V.I.S.: ${label}`);
           } else if (action.name === 'create_trading_model') {
             const newModel: TradingModel = {
               id: generateId(),
@@ -1281,7 +1594,7 @@ export default function App() {
               label: `Saved model "${newModel.name}"`,
               ok: true,
             });
-            showToast(`KAIROS: Saved model "${newModel.name}"`);
+            showToast(`J.A.R.V.I.S.: Saved model "${newModel.name}"`);
           } else if (action.name === 'update_playbook') {
             const currentPb = stateRef.current.playbook;
             const nextPlaybook: Playbook = {
@@ -1305,7 +1618,7 @@ export default function App() {
               label: 'Updated Playbook',
               ok: true,
             });
-            showToast('KAIROS: Playbook updated.');
+            showToast('J.A.R.V.I.S.: Playbook updated.');
           } else if (action.name === 'update_session_alarm') {
             const alarmName = String(action.args.name || '').trim();
             const currentAlarms = stateRef.current.alarms;
@@ -1353,7 +1666,7 @@ export default function App() {
               label: `Alarm "${alarmName}" updated`,
               ok: true,
             });
-            showToast(`KAIROS: Alarm "${alarmName}" updated.`);
+            showToast(`J.A.R.V.I.S.: Alarm "${alarmName}" updated.`);
           } else if (action.name === 'cycle_motivational_quote') {
             handleCycleQuote();
             results.push({
@@ -1431,7 +1744,7 @@ export default function App() {
                 label: 'Reset all playbook checks',
                 ok: true,
               });
-              showToast('KAIROS: Playbook checklist reset.');
+              showToast('J.A.R.V.I.S.: Playbook checklist reset.');
             } else {
               const sectionPairs: Array<{ scope: string; label: string; raw: string }> = [
                 { scope: 'pb-core', label: 'core narrative', raw: currentState.playbook.core },
@@ -1479,7 +1792,7 @@ export default function App() {
                   ? `Checked off ${touched} playbook criterion${touched === 1 ? '' : 'a'}`
                   : `Unchecked ${touched} playbook criterion${touched === 1 ? '' : 'a'}`;
               results.push({ name: action.name, label, ok: true });
-              showToast(`KAIROS: ${label}.`);
+              showToast(`J.A.R.V.I.S.: ${label}.`);
             }
           } else if (action.name === 'set_journal_units') {
             const cur = stateRef.current.settings;
@@ -1511,7 +1824,7 @@ export default function App() {
               label: `Updated units (${unitSummary})`,
               ok: true,
             });
-            showToast(`KAIROS: Units set (${unitSummary}).`);
+            showToast(`J.A.R.V.I.S.: Units set (${unitSummary}).`);
           }
         } catch {
           results.push({
@@ -1537,6 +1850,20 @@ export default function App() {
         await cloudSaveAIMemory(userRef.current.uid, res.item).catch(() => {});
       }
       showToast('Memory saved.');
+    },
+    [showToast]
+  );
+
+  const handleEditMemoryManual = useCallback(
+    async (id: string, content: string, category: AIMemoryCategory) => {
+      const res = updateAIMemoryById(memoriesRef.current, id, content, category);
+      if (!res) return;
+      memoriesRef.current = res.nextList;
+      setMemories(res.nextList);
+      if (userRef.current) {
+        await cloudSaveAIMemory(userRef.current.uid, res.item).catch(() => {});
+      }
+      showToast('Memory updated.');
     },
     [showToast]
   );
@@ -1683,12 +2010,12 @@ export default function App() {
 
   return (
     <>
-      {/* Minimal 6-Second Entry Animation */}
+      {/* Entry Animation */}
       <AnimatePresence>
         {showSplash && (
           <EntrySplash
             phase={splashPhase}
-            durationMs={6000}
+            durationMs={3600}
           />
         )}
       </AnimatePresence>
@@ -1727,6 +2054,8 @@ export default function App() {
           journalSummaries={journalSummaryMap}
           onSelectJournal={handleSelectJournal}
           onCreateJournal={handleOpenCreateJournal}
+          appTheme={aiSettings.theme}
+          onToggleAppTheme={handleToggleAppTheme}
         >
           {!hydrated ? (
             <div className="space-y-5 animate-pulse">
@@ -1745,10 +2074,25 @@ export default function App() {
                   <AIScreen
                     journalState={scopedAIState}
                     memories={memories}
+                    externalSettings={aiSettings}
+                    externalProjects={aiProjects}
+                    externalConversations={aiConversations}
                     isActive={activePage === 'ai'}
                     onBack={() => setActivePage(previousPageRef.current || 'dashboard')}
                     onAddMemory={handleAddMemoryManual}
+                    onEditMemory={handleEditMemoryManual}
                     onDeleteMemory={handleDeleteMemoryManual}
+                    onSyncSettings={handleSyncAISettings}
+                    onSyncSaveProject={handleSyncSaveAIProject}
+                    onSyncDeleteProject={handleSyncDeleteAIProject}
+                    onSyncSaveConversation={handleSyncSaveAIConversation}
+                    onSyncDeleteConversation={handleSyncDeleteAIConversation}
+                    onDraftTradeFromImage={(att, caption) =>
+                      void handleDraftTradeFromImage(att, caption)
+                    }
+                    draftingTrade={draftingTradeFromImage}
+                    queuedPrompt={queuedJarvisPrompt}
+                    onConsumeQueuedPrompt={() => setQueuedJarvisPrompt(null)}
                     onExecuteAIActions={handleExecuteAIActions}
                   />
                 </div>
@@ -1779,6 +2123,7 @@ export default function App() {
                       onDeleteJournal={(j) => setJournalToDelete(j)}
                       onNavigate={handleNavigate}
                       onSelectTrade={(t) => setViewingTrade(t)}
+                      dailyGuardrail={dailyGuardrail}
                       entranceReady={!showSplash && !isLocked}
                     />
                   )}
@@ -1807,8 +2152,11 @@ export default function App() {
                       activeJournalName={activeJournal?.name}
                       onOpenNewTrade={() => handleOpenNewTrade()}
                       onSelectTrade={(t) => setViewingTrade(t)}
+                      onEditTrade={handleEditTrade}
+                      onDeleteTrade={(t) => setTradeToDelete(t)}
                       onExportBackup={handleDownloadBackup}
                       onExportCSV={handleExportCSV}
+                      onOpenImportCSV={() => setCsvImportOpen(true)}
                     />
                   )}
 
@@ -1839,6 +2187,10 @@ export default function App() {
                       settings={state.settings}
                       activeJournalName={activeJournal?.name}
                       onSelectTrade={(t) => setViewingTrade(t)}
+                      onOpenJarvisWithPrompt={(prompt) => {
+                        setQueuedJarvisPrompt(prompt);
+                        handleNavigate('ai');
+                      }}
                     />
                   )}
 
@@ -1870,6 +2222,8 @@ export default function App() {
                       onForceSyncToCloud={handleForceSyncToCloud}
                       onLockApp={() => setIsLocked(true)}
                       onToast={showToast}
+                      appTheme={aiSettings.theme}
+                      onChangeAppTheme={handleChangeAppTheme}
                     />
                   )}
                 </motion.div>
@@ -1898,21 +2252,41 @@ export default function App() {
         trade={editingTrade}
         draftTemplate={draftTemplate}
         initialDate={modalInitialDate}
+        initialImages={draftInitialImages}
+        initialAudit={draftInitialAudit}
         defaultMarket={state.profile.market}
         activeJournal={activeJournal}
         settings={state.settings}
         models={state.models}
         fields={state.fields}
+        playbook={state.playbook}
+        playbookChecks={state.playbookChecks || {}}
+        onSavePlaybookChecks={handleSavePlaybookChecks}
         existingTags={existingTags}
         hasActiveAlarms={state.alarms.some((a) => a.enabled)}
         snoozedAlarmName={snoozedAlarmLabel}
+        dailyGuardrail={dailyGuardrail}
         onClose={() => {
           setTradeModalOpen(false);
           setEditingTrade(null);
           setDraftTemplate(null);
+          setDraftInitialImages([]);
+          setDraftInitialAudit(null);
         }}
         onSave={handleSaveTrade}
         onNotifyError={showToast}
+      />
+
+      {/* Generic CSV Trade Import Modal */}
+      <CsvImportModal
+        open={csvImportOpen}
+        activeJournalId={activeJournal?.id}
+        activeJournalName={activeJournal?.name}
+        settings={state.settings}
+        onClose={() => setCsvImportOpen(false)}
+        onImportTrades={(rows) => {
+          void handleImportCSVTrades(rows);
+        }}
       />
 
       {/* Tap-to-View Trade Detail Modal */}
@@ -1920,6 +2294,42 @@ export default function App() {
         trade={viewingTrade}
         fields={state.fields}
         settings={state.settings}
+        positionLabel={
+          viewingTradeIndex >= 0 && sortedScopedTrades.length > 0
+            ? `${viewingTradeIndex + 1} / ${sortedScopedTrades.length}`
+            : undefined
+        }
+        hasPrev={viewingTradeIndex > 0}
+        hasNext={viewingTradeIndex >= 0 && viewingTradeIndex < sortedScopedTrades.length - 1}
+        onPrev={() => {
+          if (viewingTradeIndex > 0) {
+            setViewingTrade(sortedScopedTrades[viewingTradeIndex - 1]);
+          }
+        }}
+        onNext={() => {
+          if (viewingTradeIndex >= 0 && viewingTradeIndex < sortedScopedTrades.length - 1) {
+            setViewingTrade(sortedScopedTrades[viewingTradeIndex + 1]);
+          }
+        }}
+        onAskJarvisAudit={(t) => {
+          const pnl = formatTradePnL(t, state.settings.defaultPnlUnit, state.settings.currency);
+          const riskLabel = formatTradeRisk(t, state.settings.defaultRiskUnit, state.settings.currency);
+          const details = [
+            `Audit this trade against my MSL playbook and give me concrete strengths, execution leaks, and one rule to reinforce:`,
+            `- Pair: ${t.pair} (${t.direction})`,
+            `- Date: ${t.date}`,
+            `- Setup / Session: ${t.setup} · ${t.session}`,
+            `- Outcome: ${t.result} (${pnl}, Risk: ${riskLabel})`,
+            t.model ? `- Model: ${t.model}` : null,
+            t.tags && t.tags.length > 0 ? `- Tags: ${t.tags.join(', ')}` : null,
+            t.notes ? `- Notes: ${t.notes}` : null,
+          ]
+            .filter(Boolean)
+            .join('\n');
+          setViewingTrade(null);
+          setQueuedJarvisPrompt(details);
+          handleNavigate('ai');
+        }}
         onClose={() => setViewingTrade(null)}
         onEdit={handleEditTrade}
         onDuplicate={handleDuplicateTrade}
@@ -1969,7 +2379,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.97 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed top-16 sm:top-5 right-4 z-[70] max-w-xs sm:max-w-sm rounded-xl glass-modal border-[#47dca0]/40 px-4 py-2.5 text-xs sm:text-sm font-medium text-[#eef3fb]"
+            className="fixed top-16 sm:top-5 right-4 z-[70] max-w-xs sm:max-w-sm rounded-xl glass-modal border-[var(--j-accent-border)] px-4 py-2.5 text-xs sm:text-sm font-medium text-[var(--j-text)]"
           >
             {toastMessage}
           </motion.div>

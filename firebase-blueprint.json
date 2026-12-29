@@ -76,6 +76,14 @@
           "enum": ["midnight-glass", "frost-blue", "obsidian-gold"],
           "description": "Selected glassmorphism appearance theme across workspace surfaces."
         },
+        "dailyMaxLossR": {
+          "type": "number",
+          "description": "Optional daily max loss guardrail in R (0 disables warning)."
+        },
+        "dailyMaxTrades": {
+          "type": "number",
+          "description": "Optional daily max executed trades guardrail (0 disables warning)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -182,6 +190,14 @@
         "notes": {
           "type": "string",
           "maxLength": 10000
+        },
+        "checklistScore": {
+          "type": "number",
+          "description": "Number of pre-trade MSL checklist rules satisfied when logged (0..200)."
+        },
+        "checklistTotal": {
+          "type": "number",
+          "description": "Total number of pre-trade MSL checklist rules evaluated when logged (0..200)."
         },
         "custom": {
           "type": "object",
@@ -512,6 +528,56 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AIProjectRecord": {
+      "title": "AI Project Workspace",
+      "description": "User-created J.A.R.V.I.S. project workspace with persistent context instructions and status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 280 },
+        "context": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "paused", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "description", "context", "status", "createdAt", "updatedAt"]
+    },
+    "AIConversationRecord": {
+      "title": "AI Conversation Thread",
+      "description": "Compact J.A.R.V.I.S. conversation thread synced across devices (no base64 image blobs stored).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["general", "strategic", "research", "coding", "study", "msl"] },
+        "messages": { "type": "array", "description": "Bounded array of compact chat messages (max 60 messages)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "mode", "messages", "createdAt", "updatedAt"]
+    },
+    "AISettingsRecord": {
+      "title": "AI Preferences",
+      "description": "Synced J.A.R.V.I.S. and global app appearance preferences.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "modelTier": { "type": "string", "enum": ["fast", "balanced", "deep"] },
+        "defaultMode": { "type": "string", "enum": ["general", "strategic", "research", "coding", "study", "msl"] },
+        "responseStyle": { "type": "string", "enum": ["concise", "balanced", "detailed"] },
+        "memoryEnabled": { "type": "boolean" },
+        "showTimestamps": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "theme", "modelTier", "defaultMode", "responseStyle", "memoryEnabled", "showTimestamps", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -546,6 +612,18 @@
     "/users/{userId}/aiMemories/{memoryId}": {
       "schema": { "$ref": "#/entities/AIMemoryRecord" },
       "description": "Persistent cross-conversation memories saved for MSL AI."
+    },
+    "/users/{userId}/aiProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/AIProjectRecord" },
+      "description": "Synced J.A.R.V.I.S. project workspaces and persistent context instructions."
+    },
+    "/users/{userId}/aiConversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AIConversationRecord" },
+      "description": "Synced J.A.R.V.I.S. chat threads with compact bounded message arrays."
+    },
+    "/users/{userId}/aiSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AISettingsRecord" },
+      "description": "Synced J.A.R.V.I.S. preferences and unified app theme (doc ID: preferences)."
     }
   }
 }

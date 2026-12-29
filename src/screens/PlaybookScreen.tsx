@@ -190,7 +190,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
 }) => {
   if (isEditing) {
     return (
-      <div className="min-h-[44px] flex items-center gap-1.5 rounded-xl border border-[#47dca0]/45 bg-[#47dca0]/[0.06] px-2.5 py-1.5">
+      <div className="min-h-[44px] flex items-center gap-1.5 rounded-xl border border-[var(--j-accent-border)] bg-[var(--j-success-soft)] px-2.5 py-1.5">
         <input
           type="text"
           autoFocus
@@ -206,13 +206,13 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
             }
           }}
           aria-label="Edit rule"
-          className="flex-1 min-h-[34px] bg-transparent px-1.5 text-sm text-[#eef3fb] placeholder:text-[#5c6d87] focus:outline-none"
+          className="flex-1 min-h-[34px] bg-transparent px-1.5 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none"
         />
         <button
           type="button"
           onClick={onSaveEdit}
           aria-label="Save rule"
-          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-[#47dca0] text-[#051612] hover:bg-[#62e4b0] transition shrink-0"
+          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-[var(--j-accent)] text-[var(--j-accent-fg)] hover:opacity-90 transition shrink-0"
         >
           <Check className="w-4 h-4 stroke-[2.5]" />
         </button>
@@ -220,7 +220,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
           type="button"
           onClick={onCancelEdit}
           aria-label="Cancel edit"
-          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#9fb0c7] hover:text-[#eef3fb] hover:bg-white/[0.08] transition shrink-0"
+          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-border-strong)] transition shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
@@ -231,7 +231,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
   return (
     <div
       className={`group min-h-[44px] flex items-center gap-2 rounded-xl px-2.5 py-2 transition-colors duration-150 ${
-        checked ? 'bg-[#47dca0]/[0.09]' : 'hover:bg-white/[0.04]'
+        checked ? 'bg-[var(--j-success-soft)]' : 'hover:bg-[var(--j-surface)]'
       }`}
     >
       <button
@@ -245,15 +245,15 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
           aria-hidden="true"
           className={`mt-0.5 h-5 w-5 shrink-0 rounded-md border flex items-center justify-center transition-all duration-150 ${
             checked
-              ? 'bg-[#47dca0] border-[#47dca0] text-[#051612]'
-              : 'border-white/25 bg-black/25 text-transparent group-hover:border-[#47dca0]/55'
+              ? 'bg-[var(--j-success)] border-[var(--j-success)] text-[var(--j-accent-fg)]'
+              : 'border-[var(--j-border-strong)] bg-[var(--j-bg-secondary)] text-transparent group-hover:border-[var(--j-success)]/55'
           }`}
         >
           <Check className="w-3.5 h-3.5 stroke-[3]" />
         </span>
         <span
           className={`flex-1 text-sm leading-relaxed transition-colors duration-150 ${
-            checked ? 'text-[#7c8ca6] line-through decoration-white/25' : 'text-[#e8effa]'
+            checked ? 'text-[var(--j-text-muted)] line-through decoration-[var(--j-border-strong)]' : 'text-[var(--j-text)]'
           }`}
         >
           {label}
@@ -268,7 +268,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
             onClick={onMoveUp}
             title="Move rule up"
             aria-label={`Move rule up: ${label}`}
-            className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-lg text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.08] disabled:opacity-25 transition"
+            className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-lg text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-border-strong)] disabled:opacity-25 transition"
           >
             <ArrowUp className="w-3.5 h-3.5" />
           </button>
@@ -278,7 +278,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
             onClick={onMoveDown}
             title="Move rule down"
             aria-label={`Move rule down: ${label}`}
-            className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-lg text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.08] disabled:opacity-25 transition"
+            className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-lg text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-border-strong)] disabled:opacity-25 transition"
           >
             <ArrowDown className="w-3.5 h-3.5" />
           </button>
@@ -287,7 +287,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
             onClick={onStartEdit}
             title="Edit rule"
             aria-label={`Edit rule: ${label}`}
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.08] transition"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-border-strong)] transition"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -296,7 +296,7 @@ const ChecklistRow: React.FC<ChecklistRowProps> = ({
             onClick={onDelete}
             title="Delete rule"
             aria-label={`Delete rule: ${label}`}
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#8b9ab0] hover:text-[#ff7f97] hover:bg-[#ff7f97]/10 transition"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[var(--j-text-muted)] hover:text-[var(--j-error)] hover:bg-[var(--j-error-soft)] transition"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -721,27 +721,27 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3
-                  className={`font-display font-bold text-[#eef3fb] ${
+                  className={`font-display font-bold text-[var(--j-text)] ${
                     compactHeader ? 'text-base' : 'text-lg'
                   }`}
                 >
                   {meta.title}
                 </h3>
                 {allDone && (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#47dca0]">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--j-success)]">
                     <Check className="w-3.5 h-3.5" />
                     Verified
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-xs text-[#8b9ab0]">{meta.subtitle}</p>
+              <p className="mt-0.5 text-xs text-[var(--j-text-muted)]">{meta.subtitle}</p>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               {items.length > 0 && (
                 <span
                   className={`font-mono text-xs font-semibold tabular-nums px-1.5 ${
-                    allDone ? 'text-[#47dca0]' : 'text-[#9fb0c7]'
+                    allDone ? 'text-[var(--j-success)]' : 'text-[var(--j-text-secondary)]'
                   }`}
                 >
                   {checkedCount}/{items.length}
@@ -753,7 +753,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   onClick={() => handleResetScope(scope)}
                   title={`Reset ${meta.title} checks`}
                   aria-label={`Reset ${meta.title} checks`}
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.06] transition"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)] transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
@@ -763,8 +763,8 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 onClick={onToggleManage}
                 className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition whitespace-nowrap ${
                   isManageOpen
-                    ? 'bg-[#47dca0]/15 text-[#8df0c0] border border-[#47dca0]/35'
-                    : 'border border-white/[0.1] bg-white/[0.03] text-[#a9b7cc] hover:text-[#eef3fb] hover:bg-white/[0.07]'
+                    ? 'bg-[var(--j-success-soft)] text-[var(--j-success)] border border-[var(--j-success)]/40'
+                    : 'border border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-border)]'
                 }`}
               >
                 {isManageOpen ? (
@@ -789,15 +789,15 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 value={draft[meta.key]}
                 onChange={(e) => setDraft((prev) => ({ ...prev, [meta.key]: e.target.value }))}
                 placeholder={`${meta.placeholder}\nAdd one rule per line...`}
-                className="w-full rounded-xl glass-input px-3.5 py-3 text-sm leading-relaxed text-[#eef3fb] placeholder:text-[#5c6d87] resize-y focus:outline-none"
+                className="w-full rounded-xl glass-input px-3.5 py-3 text-sm leading-relaxed text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] resize-y focus:outline-none"
               />
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] text-[#7f8fa8]">One rule per line</p>
+                <p className="text-[11px] text-[var(--j-text-muted)]">One rule per line</p>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void toggleBulkSection(meta.key)}
-                  className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[#47dca0] px-3.5 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] transition"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-[var(--j-accent)] px-3.5 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 transition"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{saving ? 'Saving…' : 'Save rules'}</span>
@@ -805,8 +805,8 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               </div>
             </div>
           ) : items.length === 0 ? (
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-[#8b9ab0]">
+            <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-[var(--j-text-muted)]">
                 No rules added yet. Start from scratch or load a clean template.
               </p>
               <div className="flex items-center gap-2 shrink-0">
@@ -814,7 +814,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   type="button"
                   disabled={saving}
                   onClick={() => void handleLoadStarterTemplate(meta)}
-                  className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-[#47dca0]/35 bg-[#47dca0]/10 px-3 text-xs font-semibold text-[#8df0c0] hover:bg-[#47dca0]/20 transition whitespace-nowrap"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-[var(--j-success)]/40 bg-[var(--j-success-soft)] px-3 text-xs font-semibold text-[var(--j-success)] hover:bg-[var(--j-success-soft)] transition whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Load starter</span>
@@ -823,7 +823,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   <button
                     type="button"
                     onClick={onToggleManage}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-[#eef3fb] hover:bg-white/[0.08] transition whitespace-nowrap"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3 text-xs font-semibold text-[var(--j-text)] hover:bg-[var(--j-border-strong)] transition whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add rule</span>
@@ -832,7 +832,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               </div>
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--j-border)]">
               {items.map((item, idx) => {
                 const checkId = makeCheckId(scope, item, idx);
                 const isRowEditing = editingItem?.scope === scope && editingItem.index === idx;
@@ -865,7 +865,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
           )}
 
           {isManageOpen && !isBulk && (
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2 border-t border-white/[0.06]">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2 border-t border-[var(--j-border)]">
               <input
                 type="text"
                 value={newItemInputs[meta.key] || ''}
@@ -879,13 +879,13 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   }
                 }}
                 placeholder={meta.placeholder}
-                className="flex-1 min-w-[160px] min-h-[40px] rounded-xl glass-input px-3 text-xs sm:text-sm text-[#eef3fb] placeholder:text-[#5c6d87] focus:outline-none"
+                className="flex-1 min-w-[160px] min-h-[40px] rounded-xl glass-input px-3 text-xs sm:text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none"
               />
               <button
                 type="button"
                 disabled={!(newItemInputs[meta.key] || '').trim() || saving}
                 onClick={() => void handleAddBuiltInItem(meta.key)}
-                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-[#47dca0] px-3.5 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] disabled:opacity-40 transition shrink-0 whitespace-nowrap"
+                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-[var(--j-accent)] px-3.5 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-40 transition shrink-0 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add rule</span>
@@ -894,7 +894,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 type="button"
                 onClick={() => void toggleBulkSection(meta.key)}
                 title="Switch to multi-line text editor"
-                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-medium text-[#c2cfdf] hover:bg-white/[0.08] transition shrink-0 whitespace-nowrap"
+                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3 text-xs font-medium text-[var(--j-text-secondary)] hover:bg-[var(--j-border-strong)] transition shrink-0 whitespace-nowrap"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Bulk</span>
@@ -923,13 +923,13 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
       const addInputKey = `model-add-${model.id}`;
 
       return (
-        <div className={`space-y-4 ${showDividerHeader ? 'pt-5 border-t border-white/[0.08]' : ''}`}>
+        <div className={`space-y-4 ${showDividerHeader ? 'pt-5 border-t border-[var(--j-border)]' : ''}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="font-display text-lg font-bold text-[#eef3fb] truncate">
+              <h3 className="font-display text-lg font-bold text-[var(--j-text)] truncate">
                 {model.name}
               </h3>
-              <p className="mt-0.5 text-xs text-[#8b9ab0]">
+              <p className="mt-0.5 text-xs text-[var(--j-text-muted)]">
                 Custom model · {model.type}
               </p>
             </div>
@@ -938,7 +938,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               {totalModelItems > 0 && (
                 <span
                   className={`font-mono text-xs font-semibold tabular-nums px-1.5 ${
-                    checkedModelItems === totalModelItems ? 'text-[#47dca0]' : 'text-[#9fb0c7]'
+                    checkedModelItems === totalModelItems ? 'text-[var(--j-success)]' : 'text-[var(--j-text-secondary)]'
                   }`}
                 >
                   {checkedModelItems}/{totalModelItems}
@@ -953,7 +953,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   }}
                   title={`Reset ${model.name} checks`}
                   aria-label={`Reset ${model.name} checks`}
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.06] transition"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)] transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
@@ -963,8 +963,8 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 onClick={() => setManageModel((v) => !v)}
                 className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition whitespace-nowrap ${
                   manageModel
-                    ? 'bg-[#47dca0]/15 text-[#8df0c0] border border-[#47dca0]/35'
-                    : 'border border-white/[0.1] bg-white/[0.03] text-[#a9b7cc] hover:text-[#eef3fb] hover:bg-white/[0.07]'
+                    ? 'bg-[var(--j-success-soft)] text-[var(--j-success)] border border-[var(--j-success)]/40'
+                    : 'border border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-border)]'
                 }`}
               >
                 {manageModel ? (
@@ -982,7 +982,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               <button
                 type="button"
                 onClick={() => openModelModal(model)}
-                className="min-h-[36px] rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 text-xs font-semibold text-[#c2cfdf] hover:text-[#eef3fb] hover:bg-white/[0.07] transition whitespace-nowrap"
+                className="min-h-[36px] rounded-lg border border-[var(--j-border)] bg-[var(--j-surface)] px-2.5 text-xs font-semibold text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-border)] transition whitespace-nowrap"
               >
                 Details
               </button>
@@ -990,14 +990,14 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
           </div>
 
           {totalModelItems === 0 ? (
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex items-center justify-between gap-3">
-              <p className="text-xs text-[#8b9ab0]">
+            <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 flex items-center justify-between gap-3">
+              <p className="text-xs text-[var(--j-text-muted)]">
                 No entry or risk rules saved for this model yet.
               </p>
               <button
                 type="button"
                 onClick={() => setManageModel(true)}
-                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-[#eef3fb] hover:bg-white/[0.08] transition whitespace-nowrap shrink-0"
+                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3 text-xs font-semibold text-[var(--j-text)] hover:bg-[var(--j-border-strong)] transition whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add rule</span>
@@ -1007,8 +1007,8 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
             <div className="space-y-4">
               {entryItems.length > 0 && (
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-[#8df0c0] pb-1">Entry conditions</p>
-                  <div className="divide-y divide-white/[0.05]">
+                  <p className="text-xs font-semibold text-[var(--j-success)] pb-1">Entry conditions</p>
+                  <div className="divide-y divide-[var(--j-border)]">
                     {entryItems.map((item, idx) => {
                       const checkId = makeCheckId(entryScope, item, idx);
                       const isRowEditing =
@@ -1050,9 +1050,9 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               )}
 
               {riskItems.length > 0 && (
-                <div className="space-y-1 pt-3 border-t border-white/[0.06]">
-                  <p className="text-xs font-semibold text-[#8ebeff] pb-1">Risk &amp; targets</p>
-                  <div className="divide-y divide-white/[0.05]">
+                <div className="space-y-1 pt-3 border-t border-[var(--j-border)]">
+                  <p className="text-xs font-semibold text-[var(--j-accent)] pb-1">Risk &amp; targets</p>
+                  <div className="divide-y divide-[var(--j-border)]">
                     {riskItems.map((item, idx) => {
                       const checkId = makeCheckId(riskScope, item, idx);
                       const isRowEditing =
@@ -1096,15 +1096,15 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
           )}
 
           {manageModel && (
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2 border-t border-white/[0.06]">
-              <div className="inline-flex items-center rounded-xl border border-white/[0.1] bg-black/25 p-0.5 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2 border-t border-[var(--j-border)]">
+              <div className="inline-flex items-center rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setCustomAddTarget('entry')}
                   className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold transition ${
                     customAddTarget === 'entry'
-                      ? 'bg-[#47dca0]/20 text-[#8df0c0]'
-                      : 'text-[#8b9ab0] hover:text-[#eef3fb]'
+                      ? 'bg-[var(--j-success-soft)] text-[var(--j-success)]'
+                      : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                   }`}
                 >
                   Entry
@@ -1114,8 +1114,8 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   onClick={() => setCustomAddTarget('risk')}
                   className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold transition ${
                     customAddTarget === 'risk'
-                      ? 'bg-[#8ebeff]/20 text-[#8ebeff]'
-                      : 'text-[#8b9ab0] hover:text-[#eef3fb]'
+                      ? 'bg-[var(--j-accent-soft)] text-[var(--j-accent)]'
+                      : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                   }`}
                 >
                   Risk
@@ -1142,14 +1142,14 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     ? 'Add entry criterion…'
                     : 'Add risk or target rule…'
                 }
-                className="flex-1 min-w-[140px] min-h-[40px] rounded-xl glass-input px-3 text-xs sm:text-sm text-[#eef3fb] placeholder:text-[#5c6d87] focus:outline-none"
+                className="flex-1 min-w-[140px] min-h-[40px] rounded-xl glass-input px-3 text-xs sm:text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none"
               />
 
               <button
                 type="button"
                 disabled={!(newItemInputs[addInputKey] || '').trim() || saving}
                 onClick={() => void handleAddCustomModelItem(model)}
-                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-[#47dca0] px-3.5 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] disabled:opacity-40 transition shrink-0 whitespace-nowrap"
+                className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-[var(--j-accent)] px-3.5 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-40 transition shrink-0 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add rule</span>
@@ -1167,11 +1167,11 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
         {/* Clean Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-[#8df0c0]">Pre-trade execution</p>
-            <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[#eef3fb]">
+            <p className="text-xs font-medium text-[var(--j-success)]">Pre-trade execution</p>
+            <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[var(--j-text)]">
               Trading playbook
             </h2>
-            <p className="mt-1 text-sm text-[#8b9ab0]">
+            <p className="mt-1 text-sm text-[var(--j-text-muted)]">
               Pick your setup model, tick off entry &amp; risk steps in real time, and edit any line anytime.
             </p>
           </div>
@@ -1181,7 +1181,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-xs font-semibold text-[#c2cfdf] hover:bg-white/[0.08] transition whitespace-nowrap"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3.5 text-xs font-semibold text-[var(--j-text-secondary)] hover:bg-[var(--j-border-strong)] transition whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Clear all checks</span>
@@ -1190,7 +1190,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
             <button
               type="button"
               onClick={() => openModelModal()}
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#47dca0] px-4 text-xs sm:text-sm font-bold text-[#051612] hover:bg-[#62e4b0] transition whitespace-nowrap"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--j-accent)] px-4 text-xs sm:text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 transition whitespace-nowrap"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>New model</span>
@@ -1202,9 +1202,9 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
         <div className="rounded-2xl glass-card px-5 py-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-[#eef3fb]">{readiness.activeTitle}</span>
-              <span aria-hidden="true" className="text-[#56647c]">·</span>
-              <span className={readiness.ready ? 'font-semibold text-[#47dca0]' : 'text-[#8b9ab0]'}>
+              <span className="font-semibold text-[var(--j-text)]">{readiness.activeTitle}</span>
+              <span aria-hidden="true" className="text-[var(--j-text-muted)]">·</span>
+              <span className={readiness.ready ? 'font-semibold text-[var(--j-success)]' : 'text-[var(--j-text-muted)]'}>
                 {readiness.total === 0
                   ? 'Add rules or load starter checklist below'
                   : readiness.ready
@@ -1219,7 +1219,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   type="button"
                   disabled={saving}
                   onClick={() => void handleLoadAllStarterRules()}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#8df0c0] hover:text-[#aef7d4] transition whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--j-success)] hover:brightness-110 transition whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Load starter playbook</span>
@@ -1229,23 +1229,23 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 <button
                   type="button"
                   onClick={handleResetActiveSetup}
-                  className="text-xs font-medium text-[#8b9ab0] hover:text-[#eef3fb] transition whitespace-nowrap"
+                  className="text-xs font-medium text-[var(--j-text-muted)] hover:text-[var(--j-text)] transition whitespace-nowrap"
                 >
                   Reset setup
                 </button>
               )}
-              <span className="font-mono text-sm font-bold tabular-nums text-[#eef3fb]">
+              <span className="font-mono text-sm font-bold tabular-nums text-[var(--j-text)]">
                 {readiness.checked}/{readiness.total}
-                <span className="ml-1.5 text-xs font-semibold text-[#8df0c0]">
+                <span className="ml-1.5 text-xs font-semibold text-[var(--j-success)]">
                   ({readiness.pct}%)
                 </span>
               </span>
             </div>
           </div>
 
-          <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-[var(--j-border)] overflow-hidden">
             <div
-              className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#8ebeff] to-[#47dca0] transition-transform duration-300 ease-out"
+              className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[var(--j-accent)] to-[var(--j-success)] transition-transform duration-300 ease-out"
               style={{ transform: `scaleX(${readiness.pct / 100})` }}
             />
           </div>
@@ -1259,7 +1259,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
             <div
               role="tablist"
               aria-label="Trading models"
-              className="flex flex-wrap items-center gap-1.5 pb-3.5 border-b border-white/[0.08]"
+              className="flex flex-wrap items-center gap-1.5 pb-3.5 border-b border-[var(--j-border)]"
             >
               {(['rev', 'cont', 'core'] as const).map((key) => {
                 const meta = MODEL_SECTIONS[key];
@@ -1281,15 +1281,15 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     }}
                     className={`min-h-[38px] inline-flex items-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                       selected
-                        ? 'bg-[#47dca0]/18 border border-[#47dca0]/45 text-[#eef3fb]'
-                        : 'border border-transparent bg-white/[0.03] text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.06]'
+                        ? 'bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] text-[var(--j-text)]'
+                        : 'border border-transparent bg-[var(--j-surface)] text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)]'
                     }`}
                   >
                     <span>{meta.shortLabel}</span>
                     {items.length > 0 && (
                       <span
                         className={`font-mono text-[11px] tabular-nums ${
-                          doneCount === items.length ? 'text-[#47dca0]' : 'text-[#7c8ca6]'
+                          doneCount === items.length ? 'text-[var(--j-success)]' : 'text-[var(--j-text-muted)]'
                         }`}
                       >
                         {doneCount}/{items.length}
@@ -1328,15 +1328,15 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     }}
                     className={`min-h-[38px] inline-flex items-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                       selected
-                        ? 'bg-[#8ebeff]/18 border border-[#8ebeff]/45 text-[#eef3fb]'
-                        : 'border border-transparent bg-white/[0.03] text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.06]'
+                        ? 'bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] text-[var(--j-text)]'
+                        : 'border border-transparent bg-[var(--j-surface)] text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)]'
                     }`}
                   >
                     <span className="truncate max-w-[130px]">{m.name}</span>
                     {totalM > 0 && (
                       <span
                         className={`font-mono text-[11px] tabular-nums ${
-                          doneM === totalM ? 'text-[#47dca0]' : 'text-[#7c8ca6]'
+                          doneM === totalM ? 'text-[var(--j-success)]' : 'text-[var(--j-text-muted)]'
                         }`}
                       >
                         {doneM}/{totalM}
@@ -1356,8 +1356,8 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 }}
                 className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                   activeTab === 'all'
-                    ? 'bg-white/[0.14] border border-white/[0.25] text-[#eef3fb]'
-                    : 'border border-transparent bg-white/[0.03] text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.06]'
+                    ? 'bg-[var(--j-elevated)] border border-[var(--j-border-strong)] text-[var(--j-text)]'
+                    : 'border border-transparent bg-[var(--j-surface)] text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)]'
                 }`}
               >
                 <span>All models</span>
@@ -1372,7 +1372,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   () => setManageModel((v) => !v),
                   true
                 )}
-                <div className="pt-5 border-t border-white/[0.08]">
+                <div className="pt-5 border-t border-[var(--j-border)]">
                   {renderBuiltInChecklistBlock(
                     MODEL_SECTIONS.cont,
                     manageModel,
@@ -1380,7 +1380,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     true
                   )}
                 </div>
-                <div className="pt-5 border-t border-white/[0.08]">
+                <div className="pt-5 border-t border-[var(--j-border)]">
                   {renderBuiltInChecklistBlock(
                     MODEL_SECTIONS.core,
                     manageModel,
@@ -1414,7 +1414,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               true
             )}
 
-            <div className="pt-5 border-t border-white/[0.08]">
+            <div className="pt-5 border-t border-[var(--j-border)]">
               {renderBuiltInChecklistBlock(
                 RISK_SECTION,
                 manageRisk,
@@ -1437,12 +1437,12 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               onClick={(e) => e.stopPropagation()}
               className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl glass-modal p-6 space-y-5 max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/[0.08]">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
                 <div>
-                  <h3 className="font-display text-lg font-extrabold text-[#eef3fb]">
+                  <h3 className="font-display text-lg font-extrabold text-[var(--j-text)]">
                     {modalModelId ? 'Edit trading model' : 'Create trading model'}
                   </h3>
-                  <p className="mt-0.5 text-xs text-[#8b9ab0]">
+                  <p className="mt-0.5 text-xs text-[var(--j-text-muted)]">
                     Put each condition on its own line to build interactive checkboxes.
                   </p>
                 </div>
@@ -1450,7 +1450,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                   type="button"
                   onClick={() => setModelModalOpen(false)}
                   aria-label="Close model editor"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.08] transition"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-[var(--j-border-strong)] transition"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1459,7 +1459,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
               <form onSubmit={(e) => void handleModelModalSubmit(e)} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#9fb0c7] mb-1.5">
+                    <label className="block text-xs font-medium text-[var(--j-text-secondary)] mb-1.5">
                       Model name
                     </label>
                     <input
@@ -1468,17 +1468,17 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                       value={modalModelName}
                       onChange={(e) => setModalModelName(e.target.value)}
                       placeholder="e.g. NY Open Sweep Model"
-                      className="w-full min-h-[44px] rounded-xl glass-input px-3.5 text-sm text-[#eef3fb] placeholder:text-[#5c6d87] focus:outline-none"
+                      className="w-full min-h-[44px] rounded-xl glass-input px-3.5 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#9fb0c7] mb-1.5">
+                    <label className="block text-xs font-medium text-[var(--j-text-secondary)] mb-1.5">
                       Model type
                     </label>
                     <select
                       value={modalModelType}
                       onChange={(e) => setModalModelType(e.target.value as ModelType)}
-                      className="w-full min-h-[44px] rounded-xl glass-input px-3 text-sm text-[#eef3fb] focus:outline-none"
+                      className="w-full min-h-[44px] rounded-xl glass-input px-3 text-sm text-[var(--j-text)] focus:outline-none"
                     >
                       <option value="Reversal">Reversal</option>
                       <option value="Continuation">Continuation</option>
@@ -1488,7 +1488,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#8df0c0] mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--j-success)] mb-1.5">
                     Entry conditions (one rule per line)
                   </label>
                   <textarea
@@ -1496,12 +1496,12 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     value={modalModelEntry}
                     onChange={(e) => setModalModelEntry(e.target.value)}
                     placeholder="Liquidity sweep of Asia/London high&#10;15m or 5m displacement shift&#10;Clean FVG retest inside killzone"
-                    className="w-full rounded-xl glass-input px-3.5 py-2.5 text-sm leading-relaxed text-[#eef3fb] placeholder:text-[#5c6d87] resize-y"
+                    className="w-full rounded-xl glass-input px-3.5 py-2.5 text-sm leading-relaxed text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] resize-y"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#8ebeff] mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--j-accent)] mb-1.5">
                     Risk &amp; targets (one rule per line)
                   </label>
                   <textarea
@@ -1509,27 +1509,27 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     value={modalModelRisk}
                     onChange={(e) => setModalModelRisk(e.target.value)}
                     placeholder="Stop beyond structural swing extreme&#10;Move SL to BE after 1.5R&#10;Target opposing HTF liquidity pool"
-                    className="w-full rounded-xl glass-input px-3.5 py-2.5 text-sm leading-relaxed text-[#eef3fb] placeholder:text-[#5c6d87] resize-y"
+                    className="w-full rounded-xl glass-input px-3.5 py-2.5 text-sm leading-relaxed text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] resize-y"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--j-border)]">
                   {modalModelId ? (
                     confirmDeleteModel ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-[#ff7f97]">Delete this model?</span>
+                        <span className="text-xs text-[var(--j-error)]">Delete this model?</span>
                         <button
                           type="button"
                           disabled={saving}
                           onClick={() => void handleConfirmDeleteModel()}
-                          className="min-h-[38px] rounded-lg bg-[#ff7f97]/20 border border-[#ff7f97]/40 px-3 text-xs font-semibold text-[#ff9db0] hover:bg-[#ff7f97]/30 transition"
+                          className="min-h-[38px] rounded-lg bg-[var(--j-error-soft)] border border-[var(--j-error)]/40 px-3 text-xs font-semibold text-[var(--j-error)] hover:bg-[var(--j-error-soft)] transition"
                         >
                           Confirm delete
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteModel(false)}
-                          className="min-h-[38px] px-2 text-xs text-[#8b9ab0] hover:text-[#eef3fb]"
+                          className="min-h-[38px] px-2 text-xs text-[var(--j-text-muted)] hover:text-[var(--j-text)]"
                         >
                           Cancel
                         </button>
@@ -1538,7 +1538,7 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteModel(true)}
-                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[#ff7f97] hover:bg-[#ff7f97]/10 transition"
+                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[var(--j-error)] hover:bg-[var(--j-error-soft)] transition"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Delete model</span>
@@ -1552,14 +1552,14 @@ export const PlaybookScreen: React.FC<PlaybookScreenProps> = React.memo(
                     <button
                       type="button"
                       onClick={() => setModelModalOpen(false)}
-                      className="min-h-[42px] rounded-xl border border-white/[0.12] px-4 text-xs font-semibold text-[#c2cfdf] hover:bg-white/[0.06] transition"
+                      className="min-h-[42px] rounded-xl border border-[var(--j-border-strong)] px-4 text-xs font-semibold text-[var(--j-text-secondary)] hover:bg-[var(--j-surface)] transition"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={!modalModelName.trim() || saving}
-                      className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[#47dca0] px-5 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] disabled:opacity-50 transition"
+                      className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-accent)] px-5 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-50 transition"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>{modalModelId ? 'Save changes' : 'Create model'}</span>

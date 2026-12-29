@@ -79,6 +79,39 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
     });
   }, [viewMonth, tradesByDate, todayIso, settings?.defaultPnlUnit, settings?.currency]);
 
+  const maxAbsMonthDay = useMemo(() => {
+    const vals = calendarCells
+      .filter((c) => c.inMonth && c.executedCount > 0)
+      .map((c) => Math.abs(c.netR));
+    return Math.max(0.5, ...vals);
+  }, [calendarCells]);
+
+  const viewMonthPrefix = `${viewMonth.getFullYear()}-${String(viewMonth.getMonth() + 1).padStart(2, '0')}`;
+
+  const monthSummary = useMemo(() => {
+    const monthTrades = trades.filter((t) => (t.date || '').slice(0, 7) === viewMonthPrefix);
+    const stats = calculateStats(monthTrades, {
+      defaultUnit: settings?.defaultPnlUnit,
+      defaultCurrency: settings?.currency,
+    });
+    const activeMonthCells = calendarCells.filter((c) => c.inMonth && c.executedCount > 0);
+    const winDays = activeMonthCells.filter((c) => c.netR > 0).length;
+    const lossDays = activeMonthCells.filter((c) => c.netR < 0).length;
+    const bestDayCell = activeMonthCells.reduce<(typeof activeMonthCells)[number] | null>(
+      (best, cur) => (!best || cur.netR > best.netR ? cur : best),
+      null
+    );
+    return {
+      netR: stats.netR,
+      executedCount: stats.totalTrades,
+      winDays,
+      lossDays,
+      bestDayCell,
+      primaryUnit: stats.primaryUnit,
+      primaryCurrency: stats.primaryCurrency,
+    };
+  }, [trades, viewMonthPrefix, calendarCells, settings?.defaultPnlUnit, settings?.currency]);
+
   const selectedDayTrades = useMemo(() => {
     return [...(tradesByDate.get(selectedDate) || [])].sort((a, b) =>
       a.date.localeCompare(b.date)
@@ -109,8 +142,6 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
     setSelectedDate(isoDate(now));
   };
 
-  const viewMonthPrefix = `${viewMonth.getFullYear()}-${String(viewMonth.getMonth() + 1).padStart(2, '0')}`;
-
   const weekdayAnalytics = useMemo(() => {
     const scopedTrades =
       weekdayScope === 'month'
@@ -140,11 +171,13 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#8df0c0]">Consistency</p>
-          <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[#eef3fb]">
+          <p className="text-xs font-medium text-[var(--j-text-muted)] uppercase tracking-[0.14em]">
+            Consistency
+          </p>
+          <h2 className="mt-1 font-display text-2xl font-extrabold text-[var(--j-text)]">
             Trading calendar
           </h2>
-          <p className="mt-1 text-sm text-[#8b9ab0]">
+          <p className="mt-1 text-sm text-[var(--j-text-secondary)]">
             {activeJournalName
               ? `Daily P&L and executions in ${activeJournalName}.`
               : 'Tap any date to inspect its trades or add a new entry.'}
@@ -153,36 +186,93 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
         <button
           type="button"
           onClick={() => onLogTradeForDate(selectedDate)}
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#47dca0] px-4 py-2 text-sm font-bold text-[#051612] hover:bg-[#62e4b0] transition whitespace-nowrap shrink-0"
+          className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-accent)] px-4 text-sm font-semibold text-[var(--j-accent-fg)] hover:opacity-90 transition whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>Log trade</span>
         </button>
       </div>
 
+      {/* Monthly Summary Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Month net</p>
+          <p
+            className={`mt-0.5 font-mono text-lg font-bold tabular-nums ${
+              monthSummary.netR < 0
+                ? 'text-[var(--j-error)]'
+                : monthSummary.netR > 0
+                ? 'text-[var(--j-success)]'
+                : 'text-[var(--j-text)]'
+            }`}
+          >
+            {monthSummary.executedCount > 0
+              ? formatMetric(
+                  monthSummary.netR,
+                  monthSummary.primaryUnit,
+                  monthSummary.primaryCurrency
+                )
+              : '—'}
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Green / Red days</p>
+          <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[var(--j-text)]">
+            <span className="text-[var(--j-success)]">{monthSummary.winDays}</span>
+            <span className="text-[var(--j-text-muted)]"> / </span>
+            <span className="text-[var(--j-error)]">{monthSummary.lossDays}</span>
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Month trades</p>
+          <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[var(--j-text)]">
+            {monthSummary.executedCount}
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] px-4 py-3">
+          <p className="text-[11px] text-[var(--j-text-muted)]">Best day</p>
+          <p
+            className={`mt-0.5 font-mono text-lg font-bold tabular-nums truncate ${
+              monthSummary.bestDayCell && monthSummary.bestDayCell.netR > 0
+                ? 'text-[var(--j-success)]'
+                : 'text-[var(--j-text)]'
+            }`}
+          >
+            {monthSummary.bestDayCell
+              ? formatMetric(
+                  monthSummary.bestDayCell.netR,
+                  monthSummary.bestDayCell.primaryUnit,
+                  monthSummary.bestDayCell.primaryCurrency,
+                  { decimals: monthSummary.bestDayCell.primaryUnit === 'money' ? 0 : 1 }
+                )
+              : '—'}
+          </p>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Calendar Grid */}
-        <article className="lg:col-span-7 xl:col-span-8 rounded-2xl glass-card p-4 sm:p-5">
+        {/* Calendar Grid with subtle P&L Heatmap */}
+        <article className="lg:col-span-7 xl:col-span-8 rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3 pb-4">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="Previous month"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl glass-subcard text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text)] hover:border-[var(--j-border-strong)] transition"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
             <div className="text-center">
-              <h3 className="font-display text-base sm:text-lg font-bold text-[#eef3fb]">
+              <h3 className="font-display text-base sm:text-lg font-bold text-[var(--j-text)]">
                 {monthTitle}
               </h3>
               <button
                 type="button"
                 onClick={jumpToToday}
-                className="mt-0.5 text-xs font-semibold text-[#8df0c0] hover:underline"
+                className="mt-0.5 text-xs font-semibold text-[var(--j-accent)] hover:opacity-80"
               >
-                Jump to today
+                Today
               </button>
             </div>
 
@@ -190,7 +280,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="Next month"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl glass-subcard text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text)] hover:border-[var(--j-border-strong)] transition"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -200,7 +290,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
             {WEEKDAYS.map((wd) => (
               <span
                 key={wd}
-                className="text-[10px] font-semibold tracking-wider text-[#7f8fa8]"
+                className="text-[10px] font-semibold tracking-wider text-[var(--j-text-muted)]"
               >
                 {wd}
               </span>
@@ -214,18 +304,27 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
               const hasOnlyMissed = !hasExecuted && cell.missedCount > 0;
               const isPositive = hasExecuted && cell.netR > 0;
               const isNegative = hasExecuted && cell.netR < 0;
+              const intensity = hasExecuted
+                ? Math.min(1, Math.max(0.2, Math.abs(cell.netR) / maxAbsMonthDay))
+                : 0;
+              const tintBg =
+                cell.inMonth && isPositive
+                  ? `color-mix(in srgb, var(--j-success) ${Math.round(8 + intensity * 20)}%, var(--j-surface))`
+                  : cell.inMonth && isNegative
+                  ? `color-mix(in srgb, var(--j-error) ${Math.round(8 + intensity * 20)}%, var(--j-surface))`
+                  : undefined;
 
-              let bgStyle = 'bg-white/[0.03] border-white/[0.07] text-[#c7d3e5]';
+              let borderClass = 'border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text-secondary)]';
               if (!cell.inMonth) {
-                bgStyle = 'bg-black/25 border-white/[0.03] text-[#4c5b73]';
+                borderClass = 'border-transparent bg-transparent text-[var(--j-text-muted)] opacity-45';
               } else if (isPositive) {
-                bgStyle = 'bg-[#47dca0]/15 border-[#47dca0]/45 text-[#eef3fb]';
+                borderClass = 'border-[var(--j-success)]/35 text-[var(--j-text)]';
               } else if (isNegative) {
-                bgStyle = 'bg-[#ff7d91]/15 border-[#ff7d91]/45 text-[#eef3fb]';
+                borderClass = 'border-[var(--j-error)]/35 text-[var(--j-text)]';
               } else if (hasExecuted) {
-                bgStyle = 'bg-[#8ebeff]/15 border-[#8ebeff]/45 text-[#eef3fb]';
+                borderClass = 'border-[var(--j-border-strong)] bg-[var(--j-elevated)] text-[var(--j-text)]';
               } else if (hasOnlyMissed) {
-                bgStyle = 'bg-[#f5cc79]/15 border-[#f5cc79]/45 text-[#eef3fb]';
+                borderClass = 'border-[var(--j-warning)]/35 bg-[var(--j-warning-soft)] text-[var(--j-text)]';
               }
 
               return (
@@ -233,14 +332,15 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                   key={cell.key}
                   type="button"
                   onClick={() => setSelectedDate(cell.key)}
-                  className={`min-h-[54px] sm:min-h-[66px] rounded-xl border p-1.5 flex flex-col justify-between text-left transition ${bgStyle} ${
-                    isSelected ? 'ring-2 ring-[#47dca0]/75 ring-offset-1 ring-offset-[#070b14]' : ''
-                  } ${cell.isToday && !isSelected ? 'border-[#8ebeff]/75' : ''}`}
+                  style={tintBg ? { backgroundColor: tintBg } : undefined}
+                  className={`min-h-[54px] sm:min-h-[64px] rounded-xl border p-1.5 flex flex-col justify-between text-left transition ${borderClass} ${
+                    isSelected ? 'ring-2 ring-[var(--j-accent)]' : ''
+                  } ${cell.isToday && !isSelected ? 'border-[var(--j-accent)]' : ''}`}
                 >
                   <div className="flex items-center justify-between w-full">
                     <span
                       className={`font-mono text-xs font-bold tabular-nums ${
-                        cell.isToday ? 'text-[#8df0c0]' : ''
+                        cell.isToday ? 'text-[var(--j-accent)]' : ''
                       }`}
                     >
                       {cell.dayNum}
@@ -249,12 +349,12 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                       <span
                         className={`text-[9px] font-mono font-bold tabular-nums ${
                           isPositive
-                            ? 'text-[#47dca0]'
+                            ? 'text-[var(--j-success)]'
                             : isNegative
-                            ? 'text-[#ff7d91]'
-                            : hasExecuted
-                            ? 'text-[#8ebeff]'
-                            : 'text-[#f5cc79]'
+                            ? 'text-[var(--j-error)]'
+                            : hasOnlyMissed
+                            ? 'text-[var(--j-warning)]'
+                            : 'text-[var(--j-text-muted)]'
                         }`}
                       >
                         {cell.trades.length}
@@ -266,51 +366,34 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                     <span
                       className={`font-mono text-[10px] font-bold tabular-nums truncate ${
                         isPositive
-                          ? 'text-[#8df0c0]'
+                          ? 'text-[var(--j-success)]'
                           : isNegative
-                          ? 'text-[#ff9aa9]'
-                          : 'text-[#8ebeff]'
+                          ? 'text-[var(--j-error)]'
+                          : 'text-[var(--j-text-secondary)]'
                       }`}
                     >
                       {formatMetric(cell.netR, cell.primaryUnit, cell.primaryCurrency, {
-                        decimals: cell.primaryUnit === 'money' ? 0 : 2,
+                        decimals: cell.primaryUnit === 'money' ? 0 : 1,
                       })}
                     </span>
                   ) : hasOnlyMissed ? (
-                    <span className="text-[10px] font-semibold text-[#f5cc79] truncate">
-                      {cell.missedCount} missed
+                    <span className="text-[10px] font-medium text-[var(--j-warning)] truncate">
+                      {cell.missedCount} miss
                     </span>
                   ) : null}
                 </button>
               );
             })}
           </div>
-
-          <div className="mt-4 pt-3 border-t border-white/[0.08] flex flex-wrap items-center gap-4 text-xs text-[#8b9ab0]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#47dca0]" />
-              Profitable day
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#ff7d91]" />
-              Losing day
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#8ebeff]" />
-              Breakeven
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#f5cc79]" />
-              Missed setup
-            </span>
-          </div>
         </article>
 
         {/* Day Review Panel */}
-        <article className="lg:col-span-5 xl:col-span-4 rounded-2xl glass-card p-5 flex flex-col justify-between">
+        <article className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 flex flex-col justify-between">
           <div>
-            <p className="text-xs font-medium text-[#8df0c0]">Day review</p>
-            <h3 className="mt-0.5 font-display text-lg font-bold text-[#eef3fb]">
+            <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+              Day review
+            </p>
+            <h3 className="mt-1 font-display text-lg font-bold text-[var(--j-text)]">
               {formatDate(selectedDate, {
                 weekday: 'long',
                 month: 'long',
@@ -318,7 +401,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                 year: 'numeric',
               })}
             </h3>
-            <p className="mt-1 text-xs text-[#8b9ab0] tabular-nums">
+            <p className="mt-1 text-xs text-[var(--j-text-secondary)] tabular-nums">
               {selectedDayTrades.length === 0 ? (
                 'No trades recorded for this date.'
               ) : (
@@ -334,7 +417,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                     </>
                   )}
                   {selectedDayStats.missed.length > 0 && (
-                    <span className="text-[#f5cc79] font-semibold">
+                    <span className="text-[var(--j-warning)] font-semibold">
                       {selectedDayStats.totalTrades > 0 ? ' · ' : ''}
                       {selectedDayStats.missed.length} missed
                     </span>
@@ -345,39 +428,36 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
 
             <div className="mt-4 space-y-2.5">
               {selectedDayTrades.length === 0 ? (
-                <div className="rounded-xl glass-subcard py-8 px-4 text-center text-xs text-[#8b9ab0]">
+                <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] py-8 px-4 text-center text-xs text-[var(--j-text-muted)]">
                   Nothing logged yet for this session.
                 </div>
               ) : (
                 selectedDayTrades.map((t) => {
                   const color =
                     t.result === 'Win'
-                      ? 'text-[#47dca0]'
+                      ? 'text-[var(--j-success)]'
                       : t.result === 'Loss'
-                      ? 'text-[#ff7d91]'
+                      ? 'text-[var(--j-error)]'
                       : t.result === 'Missed'
-                      ? 'text-[#f5cc79]'
-                      : 'text-[#8ebeff]';
+                      ? 'text-[var(--j-warning)]'
+                      : 'text-[var(--j-text-secondary)]';
                   return (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => onSelectTrade(t)}
-                      className="w-full rounded-xl glass-subcard px-3.5 py-2.5 text-left transition"
+                      className="w-full rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] hover:border-[var(--j-border-strong)] px-3.5 py-2.5 text-left transition"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm text-[#eef3fb]">
+                        <span className="font-bold text-sm text-[var(--j-text)]">
                           {t.pair} · {t.direction}
                         </span>
                         <span className={`font-mono text-sm font-bold tabular-nums ${color}`}>
                           {formatTradePnL(t, settings?.defaultPnlUnit, settings?.currency)}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-[#7f8fa8]">
-                        {formatTime(t.date)} · {t.setup} · {t.session} ·{' '}
-                        <span className={t.result === 'Missed' ? 'text-[#f5cc79] font-semibold' : ''}>
-                          {t.result}
-                        </span>
+                      <p className="mt-0.5 text-xs text-[var(--j-text-muted)]">
+                        {formatTime(t.date)} · {t.setup} · {t.session} · {t.result}
                       </p>
                     </button>
                   );
@@ -389,48 +469,48 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
           <button
             type="button"
             onClick={() => onLogTradeForDate(selectedDate)}
-            className="mt-5 w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#111c2d] border border-[#23344f] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+            className="mt-5 w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-4 text-sm font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
           >
-            <Plus className="w-4 h-4 text-[#8df0c0]" />
+            <Plus className="w-4 h-4 text-[var(--j-accent)]" />
             <span>Log trade for this day</span>
           </button>
         </article>
       </div>
 
-      {/* Day-of-Week Wins & Losses Breakdown (Monday to Sunday) */}
-      <article className="rounded-2xl glass-card p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
+      {/* Day-of-Week Wins & Losses Breakdown */}
+      <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
           <div>
-            <p className="text-xs font-medium text-[#8df0c0]">Weekday scorecard</p>
-            <h3 className="text-base font-bold text-[#eef3fb]">
-              Wins &amp; losses by day of week (Monday – Sunday)
+            <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
+              Weekday scorecard
+            </p>
+            <h3 className="text-base font-bold text-[var(--j-text)]">
+              Monday – Sunday
             </h3>
-            <p className="mt-0.5 text-xs text-[#8b9ab0] tabular-nums">
+            <p className="mt-0.5 text-xs text-[var(--j-text-secondary)] tabular-nums">
               {weekdayScope === 'month' ? monthTitle : 'All recorded trades'} ·{' '}
-              <strong className="font-mono text-[#47dca0]">{weekdayAnalytics.totalWins}W</strong> /{' '}
-              <strong className="font-mono text-[#ff7d91]">{weekdayAnalytics.totalLosses}L</strong>{' '}
-              ({weekdayAnalytics.totalExecuted} executed)
-              {weekdayAnalytics.bestDay && weekdayAnalytics.bestDay.netR > 0 && (
-                <>
-                  {' · '}Most profitable:{' '}
-                  <strong className="text-[#eef3fb]">{weekdayAnalytics.bestDay.fullLabel}</strong>
-                </>
-              )}
+              <strong className="font-mono text-[var(--j-success)]">
+                {weekdayAnalytics.totalWins}W
+              </strong>{' '}
+              /{' '}
+              <strong className="font-mono text-[var(--j-error)]">
+                {weekdayAnalytics.totalLosses}L
+              </strong>
             </p>
           </div>
 
           <div
             role="group"
             aria-label="Weekday summary scope"
-            className="inline-flex items-center rounded-xl bg-[#090e1a] border border-white/[0.08] p-1 self-start sm:self-auto shrink-0"
+            className="inline-flex items-center rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] p-1 self-start sm:self-auto shrink-0"
           >
             <button
               type="button"
               onClick={() => setWeekdayScope('month')}
-              className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition whitespace-nowrap ${
+              className={`min-h-[32px] rounded-lg px-3 text-xs font-semibold transition whitespace-nowrap ${
                 weekdayScope === 'month'
-                  ? 'bg-[#47dca0]/20 text-[#8df0c0] border border-[#47dca0]/35'
-                  : 'text-[#8b9ab0] hover:text-[#eef3fb] border border-transparent'
+                  ? 'bg-[var(--j-elevated)] text-[var(--j-text)] border border-[var(--j-border-strong)]'
+                  : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)] border border-transparent'
               }`}
             >
               This month
@@ -438,10 +518,10 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
             <button
               type="button"
               onClick={() => setWeekdayScope('all')}
-              className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition whitespace-nowrap ${
+              className={`min-h-[32px] rounded-lg px-3 text-xs font-semibold transition whitespace-nowrap ${
                 weekdayScope === 'all'
-                  ? 'bg-[#47dca0]/20 text-[#8df0c0] border border-[#47dca0]/35'
-                  : 'text-[#8b9ab0] hover:text-[#eef3fb] border border-transparent'
+                  ? 'bg-[var(--j-elevated)] text-[var(--j-text)] border border-[var(--j-border-strong)]'
+                  : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)] border border-transparent'
               }`}
             >
               All time
@@ -462,15 +542,17 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
             return (
               <div
                 key={day.dayIndex}
-                className={`rounded-xl glass-subcard p-3 flex flex-col justify-between gap-2.5 ${
-                  isTop ? 'border-[#47dca0]/45 bg-[#47dca0]/[0.07]' : ''
+                className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 ${
+                  isTop
+                    ? 'border-[var(--j-success)]/35 bg-[var(--j-success-soft)]'
+                    : 'border-[var(--j-border)] bg-[var(--j-surface)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-bold text-[#eef3fb]">{day.shortLabel}</span>
+                  <span className="text-xs font-bold text-[var(--j-text)]">{day.shortLabel}</span>
                   <span
                     className={`font-mono text-[10px] font-semibold tabular-nums ${
-                      isTop ? 'text-[#8df0c0]' : 'text-[#7f8fa8]'
+                      isTop ? 'text-[var(--j-success)]' : 'text-[var(--j-text-muted)]'
                     }`}
                   >
                     {isTop ? 'Top' : day.executedCount > 0 ? `${Math.round(day.winRate)}%` : '—'}
@@ -478,17 +560,20 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums text-xs">
-                  <span className="font-bold text-[#47dca0]">{day.wins}W</span>
-                  <span className="font-bold text-[#ff7d91]">{day.losses}L</span>
+                  <span className="font-bold text-[var(--j-success)]">{day.wins}W</span>
+                  <span className="font-bold text-[var(--j-error)]">{day.losses}L</span>
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden flex">
+                  <div className="h-1.5 w-full rounded-full bg-[var(--j-bg)] overflow-hidden flex">
                     {hasWL ? (
                       <>
-                        <div className="h-full bg-[#47dca0]" style={{ width: `${winShare}%` }} />
                         <div
-                          className="h-full bg-[#ff7d91]"
+                          className="h-full bg-[var(--j-success)]"
+                          style={{ width: `${winShare}%` }}
+                        />
+                        <div
+                          className="h-full bg-[var(--j-error)]"
                           style={{ width: `${100 - winShare}%` }}
                         />
                       </>
@@ -497,12 +582,12 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                   <p
                     className={`font-mono text-[11px] font-bold tabular-nums text-right ${
                       day.unitMatchedCount === 0
-                        ? 'text-[#66768f]'
+                        ? 'text-[var(--j-text-muted)]'
                         : day.netR > 0
-                        ? 'text-[#47dca0]'
+                        ? 'text-[var(--j-success)]'
                         : day.netR < 0
-                        ? 'text-[#ff7d91]'
-                        : 'text-[#8ebeff]'
+                        ? 'text-[var(--j-error)]'
+                        : 'text-[var(--j-text-secondary)]'
                     }`}
                   >
                     {day.unitMatchedCount > 0
@@ -510,7 +595,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                           day.netR,
                           weekdayAnalytics.primaryUnit,
                           weekdayAnalytics.primaryCurrency,
-                          { decimals: weekdayAnalytics.primaryUnit === 'money' ? 0 : 2 }
+                          { decimals: weekdayAnalytics.primaryUnit === 'money' ? 0 : 1 }
                         )
                       : '—'}
                   </p>

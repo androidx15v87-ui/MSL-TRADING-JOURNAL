@@ -64,16 +64,16 @@ type AccountFilter =
 function getStatusBadgeStyle(status: JournalAccountStatus): string {
   switch (status) {
     case 'Target Reached':
-      return 'bg-[#47dca0]/20 border-[#47dca0]/55 text-[#8df0c0]';
+      return 'bg-[var(--j-success-soft)] border-[var(--j-success)]/55 text-[var(--j-success)]';
     case 'In Profit':
-      return 'bg-[#47dca0]/14 border-[#47dca0]/35 text-[#8df0c0]';
+      return 'bg-[var(--j-success-soft)] border-[var(--j-success)]/40 text-[var(--j-success)]';
     case 'In Drawdown':
-      return 'bg-[#ff7d91]/16 border-[#ff7d91]/40 text-[#ffb4bf]';
+      return 'bg-[var(--j-error-soft)] border-[var(--j-error)]/40 text-[var(--j-error)]';
     case 'Breakeven':
-      return 'bg-[#8ebeff]/15 border-[#8ebeff]/35 text-[#b7d6ff]';
+      return 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]';
     case 'Active':
     default:
-      return 'bg-white/[0.06] border-white/[0.12] text-[#9aa8be]';
+      return 'bg-[var(--j-surface)] border-[var(--j-border-strong)] text-[var(--j-text-secondary)]';
   }
 }
 
@@ -176,11 +176,11 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#8df0c0]">Multi-journal accounts</p>
-            <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[#eef3fb]">
+            <p className="text-xs font-medium text-[var(--j-success)]">Multi-journal accounts</p>
+            <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[var(--j-text)]">
               Journal Accounts
             </h2>
-            <p className="mt-1 text-sm text-[#8b9ab0]">
+            <p className="mt-1 text-sm text-[var(--j-text-muted)]">
               Create R-multiple journals or funded challenges with profit targets, and check live account status.
             </p>
           </div>
@@ -188,7 +188,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
           <button
             type="button"
             onClick={onCreateJournal}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#47dca0] px-4 py-2 text-xs sm:text-sm font-bold text-[#051612] hover:bg-[#62e4b0] active:scale-[0.98] transition shrink-0 whitespace-nowrap"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-accent)] px-4 py-2 text-xs sm:text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 active:scale-[0.98] transition shrink-0 whitespace-nowrap"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>Create journal</span>
@@ -213,13 +213,13 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
               }
               className="rounded-2xl glass-stat-card glass-stat-neutral p-5 flex flex-col justify-between gap-3"
             >
-              <p className="text-xs font-medium text-[#9aa8be]">Active journals</p>
-              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#eef3fb]">
+              <p className="text-xs font-medium text-[var(--j-text-secondary)]">Active journals</p>
+              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[var(--j-text)]">
                 {portfolio.totalCount}
               </p>
               <div className="space-y-2">
                 <div className="glass-hairline" aria-hidden="true" />
-                <p className="text-xs text-[#8b9ab0] tabular-nums">
+                <p className="text-xs text-[var(--j-text-muted)] tabular-nums">
                   {portfolio.rCount} R-mode · {portfolio.fundedCount} funded
                 </p>
               </div>
@@ -236,15 +236,15 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                 portfolio.targetsReached > 0 ? 'glass-stat-positive' : 'glass-stat-neutral'
               }`}
             >
-              <p className="text-xs font-medium text-[#9aa8be]">Targets reached</p>
-              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#8df0c0]">
+              <p className="text-xs font-medium text-[var(--j-text-secondary)]">Targets reached</p>
+              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[var(--j-success)]">
                 {portfolio.withTargetsCount > 0
                   ? `${portfolio.targetsReached}/${portfolio.withTargetsCount}`
                   : '—'}
               </p>
               <div className="space-y-2">
                 <div className="glass-hairline" aria-hidden="true" />
-                <p className="text-xs text-[#8b9ab0]">
+                <p className="text-xs text-[var(--j-text-muted)]">
                   {portfolio.withTargetsCount > 0
                     ? 'Goals achieved across accounts'
                     : 'Set targets on funded challenges'}
@@ -267,10 +267,10 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                   : 'glass-stat-neutral'
               }`}
             >
-              <p className="text-xs font-medium text-[#9aa8be]">R-journals net</p>
+              <p className="text-xs font-medium text-[var(--j-text-secondary)]">R-journals net</p>
               <p
                 className={`font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums ${
-                  portfolio.totalRModeNet < 0 ? 'text-[#ff7d91]' : 'text-[#47dca0]'
+                  portfolio.totalRModeNet < 0 ? 'text-[var(--j-error)]' : 'text-[var(--j-success)]'
                 }`}
               >
                 {portfolio.rCount > 0
@@ -279,7 +279,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
               </p>
               <div className="space-y-2">
                 <div className="glass-hairline" aria-hidden="true" />
-                <p className="text-xs text-[#8b9ab0] tabular-nums">
+                <p className="text-xs text-[var(--j-text-muted)] tabular-nums">
                   {portfolio.rCount > 0
                     ? `${portfolio.totalRModeTrades} executed trades`
                     : 'No R-only journals yet'}
@@ -302,12 +302,12 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                   : 'glass-stat-neutral'
               }`}
             >
-              <p className="text-xs font-medium text-[#9aa8be]">
+              <p className="text-xs font-medium text-[var(--j-text-secondary)]">
                 {portfolio.hasMixedFundedCurrencies
                   ? `Funded (${portfolio.primaryFundedCurrency})`
                   : 'Funded equity'}
               </p>
-              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#eef3fb]">
+              <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[var(--j-text)]">
                 {portfolio.fundedCount > 0
                   ? formatMetric(
                       portfolio.totalCurrentEquity,
@@ -325,10 +325,10 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                 <p
                   className={`text-xs font-mono tabular-nums ${
                     portfolio.fundedCount === 0
-                      ? 'text-[#8b9ab0] font-sans'
+                      ? 'text-[var(--j-text-muted)] font-sans'
                       : portfolio.totalMoneyDelta < 0
-                      ? 'text-[#ff7d91]'
-                      : 'text-[#47dca0]'
+                      ? 'text-[var(--j-error)]'
+                      : 'text-[var(--j-success)]'
                   }`}
                 >
                   {portfolio.fundedCount > 0
@@ -354,21 +354,21 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
             aria-label="No journal accounts"
             className="rounded-3xl liquid-glass px-6 py-16 text-center flex flex-col items-center justify-center space-y-5"
           >
-            <div className="h-14 w-14 rounded-2xl bg-[#47dca0]/15 border border-[#47dca0]/35 flex items-center justify-center text-[#8df0c0]">
+            <div className="h-14 w-14 rounded-2xl bg-[var(--j-success-soft)] border border-[var(--j-success)]/40 flex items-center justify-center text-[var(--j-success)]">
               <BookMarked className="w-7 h-7" />
             </div>
             <div className="max-w-md space-y-2">
-              <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#eef3fb]">
+              <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[var(--j-text)]">
                 Create your first trading journal
               </h3>
-              <p className="text-sm text-[#9aa8be] leading-relaxed">
+              <p className="text-sm text-[var(--j-text-secondary)] leading-relaxed">
                 Start with a balance-free R-multiple journal for your main log, or add funded challenges with starting balances and profit targets.
               </p>
             </div>
             <button
               type="button"
               onClick={onCreateJournal}
-              className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-[#47dca0] px-6 py-2.5 text-sm font-bold text-[#051612] hover:bg-[#62e4b0] active:scale-[0.98] transition"
+              className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-[var(--j-accent)] px-6 py-2.5 text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 active:scale-[0.98] transition"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Create your first journal</span>
@@ -398,8 +398,8 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                       onClick={() => setFilter(tab.id)}
                       className={`min-h-[34px] rounded-xl px-3 py-1.5 text-xs font-semibold border transition tabular-nums ${
                         active
-                          ? 'bg-[#47dca0]/18 border-[#47dca0]/45 text-[#8df0c0]'
-                          : 'bg-white/[0.03] border-white/[0.08] text-[#8b9ab0] hover:text-[#eef3fb]'
+                          ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-success)]'
+                          : 'bg-[var(--j-surface)] border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                       }`}
                     >
                       {tab.label} ({count})
@@ -409,14 +409,14 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
               </div>
 
               <div className="relative w-full md:w-64 shrink-0">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#7c8ca6]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--j-text-muted)]" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search accounts or prop firm..."
                   aria-label="Search journal accounts"
-                  className="w-full min-h-[38px] rounded-xl glass-input pl-9 pr-3 py-1.5 text-xs text-[#eef3fb] placeholder:text-[#66768f] focus:outline-none"
+                  className="w-full min-h-[38px] rounded-xl glass-input pl-9 pr-3 py-1.5 text-xs text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none"
                 />
               </div>
             </div>
@@ -424,8 +424,8 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
             {/* Accounts Grid */}
             {visibleSummaries.length === 0 ? (
               <div className="rounded-2xl glass-card p-10 text-center space-y-3">
-                <p className="text-sm font-bold text-[#eef3fb]">No matching journal accounts</p>
-                <p className="text-xs text-[#8b9ab0]">
+                <p className="text-sm font-bold text-[var(--j-text)]">No matching journal accounts</p>
+                <p className="text-xs text-[var(--j-text-muted)]">
                   Try clearing your search or switching status filters.
                 </p>
                 <button
@@ -434,7 +434,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                     setFilter('all');
                     setSearchQuery('');
                   }}
-                  className="min-h-[38px] rounded-xl bg-[#111c2d] border border-[#23344f] px-4 py-1.5 text-xs font-semibold text-[#8df0c0] hover:border-[#47dca0]/45 transition"
+                  className="min-h-[38px] rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-4 py-1.5 text-xs font-semibold text-[var(--j-success)] hover:border-[var(--j-accent-border)] transition"
                 >
                   Reset filters
                 </button>
@@ -455,27 +455,27 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                   const eqDec = item.currentEquity % 1 === 0 ? 0 : 2;
 
                   const toneSurface = item.targetHit
-                    ? 'bg-gradient-to-br from-[#47dca0]/[0.14] via-transparent to-transparent'
+                    ? 'bg-gradient-to-br from-[var(--j-success)]/[0.10] via-transparent to-transparent'
                     : item.performanceTone === 'positive'
-                    ? 'bg-gradient-to-br from-[#47dca0]/[0.09] via-transparent to-transparent'
+                    ? 'bg-gradient-to-br from-[var(--j-success)]/[0.06] via-transparent to-transparent'
                     : item.performanceTone === 'negative'
-                    ? 'bg-gradient-to-br from-[#ff7d91]/[0.09] via-transparent to-transparent'
+                    ? 'bg-gradient-to-br from-[var(--j-error)]/[0.07] via-transparent to-transparent'
                     : '';
 
                   const toneBorder = isSelected
-                    ? 'border-[#47dca0]/65 ring-1 ring-[#47dca0]/35'
+                    ? 'border-[var(--j-accent-border)] ring-1 ring-[var(--j-accent-border)]'
                     : item.performanceTone === 'positive'
-                    ? 'border-[#47dca0]/30 hover:border-[#47dca0]/55'
+                    ? 'border-[var(--j-success)]/35 hover:border-[var(--j-success)]/55'
                     : item.performanceTone === 'negative'
-                    ? 'border-[#ff7d91]/30 hover:border-[#ff7d91]/55'
-                    : 'border-white/[0.12] hover:border-[#8ebeff]/45';
+                    ? 'border-[var(--j-error)]/35 hover:border-[var(--j-error)]/55'
+                    : 'border-[var(--j-border-strong)] hover:border-[var(--j-accent-border)]';
 
                   const pnlColor =
                     item.performanceTone === 'positive'
-                      ? 'text-[#47dca0]'
+                      ? 'text-[var(--j-success)]'
                       : item.performanceTone === 'negative'
-                      ? 'text-[#ff7d91]'
-                      : 'text-[#9aa8be]';
+                      ? 'text-[var(--j-error)]'
+                      : 'text-[var(--j-text-secondary)]';
 
                   return (
                     <article
@@ -487,11 +487,11 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <h3 className="font-display text-base font-extrabold text-[#eef3fb] truncate">
+                              <h3 className="font-display text-base font-extrabold text-[var(--j-text)] truncate">
                                 {journal.name}
                               </h3>
                               {isSelected && (
-                                <span className="rounded-md bg-[#47dca0]/20 border border-[#47dca0]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#8df0c0] uppercase tracking-wider">
+                                <span className="rounded-md bg-[var(--j-success-soft)] border border-[var(--j-accent-border)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--j-success)] uppercase tracking-wider">
                                   Active
                                 </span>
                               )}
@@ -513,15 +513,15 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                                 <span>{item.statusLabel}</span>
                               </span>
 
-                              <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.05] border border-white/[0.09] px-2 py-0.5 text-[10px] font-semibold text-[#c5d1e4]">
-                                <Wallet className="w-2.5 h-2.5 text-[#8ebeff]" />
+                              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--j-surface)] border border-[var(--j-border)] px-2 py-0.5 text-[10px] font-semibold text-[var(--j-text-secondary)]">
+                                <Wallet className="w-2.5 h-2.5 text-[var(--j-accent)]" />
                                 {item.isRMode
                                   ? 'R (No balance)'
                                   : `${item.currency} Account`}
                               </span>
 
                               {journal.propFirm && (
-                                <span className="rounded-md bg-[#8ebeff]/15 border border-[#8ebeff]/25 px-2 py-0.5 text-[10px] font-semibold text-[#b9d6ff]">
+                                <span className="rounded-md bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] px-2 py-0.5 text-[10px] font-semibold text-[var(--j-accent)]">
                                   {journal.propFirm}
                                 </span>
                               )}
@@ -534,7 +534,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                               onClick={() => onEditJournal(journal)}
                               aria-label={`Edit ${journal.name}`}
                               title="Edit journal"
-                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#202c40] bg-[#0b1322]/70 text-[#9aa8be] hover:text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -543,7 +543,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                               onClick={() => onDeleteJournal(journal)}
                               aria-label={`Delete ${journal.name}`}
                               title="Delete journal"
-                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[#202c40] bg-[#0b1322]/70 text-[#9aa8be] hover:text-[#ff7d91] hover:border-[#ff7d91]/45 transition"
+                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-[var(--j-border)] bg-[var(--j-surface)] text-[var(--j-text-secondary)] hover:text-[var(--j-error)] hover:border-[var(--j-error)]/45 transition"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -551,7 +551,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                         </div>
 
                         {journal.description && (
-                          <p className="text-xs text-[#8b9ab0] line-clamp-2">
+                          <p className="text-xs text-[var(--j-text-muted)] line-clamp-2">
                             {journal.description}
                           </p>
                         )}
@@ -561,10 +561,10 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                       {item.isRMode ? (
                         <div className="rounded-xl glass-subcard p-3.5 space-y-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[11px] font-medium text-[#7f8fa8]">
+                            <span className="text-[11px] font-medium text-[var(--j-text-muted)]">
                               Net performance (R)
                             </span>
-                            <span className="text-[11px] text-[#8df0c0] font-medium">
+                            <span className="text-[11px] text-[var(--j-success)] font-medium">
                               Risk / Reward mode
                             </span>
                           </div>
@@ -574,7 +574,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                         </div>
                       ) : (
                         <div className="rounded-xl glass-subcard p-3.5 space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#7f8fa8]">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--j-text-muted)]">
                             <span>Current equity</span>
                             <span className="font-mono tabular-nums">
                               Start{' '}
@@ -585,7 +585,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                             </span>
                           </div>
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <p className="font-mono text-2xl font-bold tabular-nums text-[#eef3fb]">
+                            <p className="font-mono text-2xl font-bold tabular-nums text-[var(--j-text)]">
                               {formatMetric(item.currentEquity, 'money', item.currency, {
                                 signed: false,
                                 decimals: eqDec,
@@ -609,11 +609,11 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                       {item.target > 0 ? (
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="inline-flex items-center gap-1 text-[#a9b7cc] font-medium">
-                              <Target className="w-3.5 h-3.5 text-[#8ebeff]" />
+                            <span className="inline-flex items-center gap-1 text-[var(--j-text-secondary)] font-medium">
+                              <Target className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                               <span>
                                 Target:{' '}
-                                <strong className="font-mono text-[#eef3fb] tabular-nums">
+                                <strong className="font-mono text-[var(--j-text)] tabular-nums">
                                   {item.isRMode
                                     ? formatMetric(item.target, 'r', 'R', { signed: true })
                                     : formatMetric(item.target, 'money', item.currency, {
@@ -626,10 +626,10 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                             <span
                               className={`font-mono text-xs font-bold tabular-nums ${
                                 item.targetHit
-                                  ? 'text-[#47dca0]'
+                                  ? 'text-[var(--j-success)]'
                                   : item.currentTargetValue < 0
-                                  ? 'text-[#ff7d91]'
-                                  : 'text-[#8ebeff]'
+                                  ? 'text-[var(--j-error)]'
+                                  : 'text-[var(--j-accent)]'
                               }`}
                             >
                               {item.targetHit
@@ -638,20 +638,20 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                             </span>
                           </div>
 
-                          <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                          <div className="h-2 w-full rounded-full bg-[var(--j-border-strong)] overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${
                                 item.targetHit
-                                  ? 'bg-[#47dca0]'
+                                  ? 'bg-[var(--j-success)]'
                                   : item.currentTargetValue < 0
-                                  ? 'bg-[#ff7d91]'
-                                  : 'bg-gradient-to-r from-[#8ebeff] to-[#47dca0]'
+                                  ? 'bg-[var(--j-error)]'
+                                  : 'bg-gradient-to-r from-[var(--j-accent)] to-[var(--j-success)]'
                               }`}
                               style={{ width: `${Math.max(2, item.targetProgressPct ?? 0)}%` }}
                             />
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#7f8fa8] tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--j-text-muted)] tabular-nums">
                             <span>
                               {item.targetHit
                                 ? 'Profit target achieved'
@@ -684,12 +684,12 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                           </div>
                         </div>
                       ) : !item.isRMode ? (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-white/[0.1] px-3 py-2 text-[11px] text-[#7f8fa8]">
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--j-border)] px-3 py-2 text-[11px] text-[var(--j-text-muted)]">
                           <span>No profit target set</span>
                           <button
                             type="button"
                             onClick={() => onEditJournal(journal)}
-                            className="font-semibold text-[#8ebeff] hover:underline"
+                            className="font-semibold text-[var(--j-accent)] hover:underline"
                           >
                             + Set target
                           </button>
@@ -699,34 +699,34 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                       {/* Execution Metrics Grid */}
                       <div className="grid grid-cols-4 gap-2 rounded-xl glass-subcard p-2.5 text-center text-xs tabular-nums">
                         <div className="min-w-0">
-                          <p className="text-[10px] text-[#7f8fa8]">Trades</p>
-                          <p className="mt-0.5 font-mono font-bold text-[#eef3fb]">
+                          <p className="text-[10px] text-[var(--j-text-muted)]">Trades</p>
+                          <p className="mt-0.5 font-mono font-bold text-[var(--j-text)]">
                             {item.tradesCount}
                           </p>
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] text-[#7f8fa8]">Win rate</p>
+                          <p className="text-[10px] text-[var(--j-text-muted)]">Win rate</p>
                           <p
                             className={`mt-0.5 font-mono font-bold ${
                               item.winRate === null
-                                ? 'text-[#7f8fa8]'
+                                ? 'text-[var(--j-text-muted)]'
                                 : item.winRate >= 50
-                                ? 'text-[#47dca0]'
-                                : 'text-[#eef3fb]'
+                                ? 'text-[var(--j-success)]'
+                                : 'text-[var(--j-text)]'
                             }`}
                           >
                             {item.winRate === null ? '—' : `${Math.round(item.winRate)}%`}
                           </p>
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] text-[#7f8fa8]">PF</p>
-                          <p className="mt-0.5 font-mono font-bold text-[#eef3fb]">
+                          <p className="text-[10px] text-[var(--j-text-muted)]">PF</p>
+                          <p className="mt-0.5 font-mono font-bold text-[var(--j-text)]">
                             {profitFactorLabel}
                           </p>
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[10px] text-[#7f8fa8]">Max DD</p>
-                          <p className="mt-0.5 font-mono font-bold text-[#ff7d91] truncate">
+                          <p className="text-[10px] text-[var(--j-text-muted)]">Max DD</p>
+                          <p className="mt-0.5 font-mono font-bold text-[var(--j-error)] truncate">
                             {item.executedCount > 0
                               ? formatMetric(
                                   -item.stats.maxDrawdownR,
@@ -746,8 +746,8 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                           onClick={() => onSelectJournal(journal.id)}
                           className={`flex-1 min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold border transition ${
                             isSelected
-                              ? 'bg-[#47dca0]/15 border-[#47dca0]/45 text-[#8df0c0]'
-                              : 'bg-[#111c2d] border-[#23344f] text-[#dce5f4] hover:border-[#47dca0]/45'
+                              ? 'bg-[var(--j-success-soft)] border-[var(--j-accent-border)] text-[var(--j-success)]'
+                              : 'bg-[var(--j-surface)] border-[var(--j-border)] text-[var(--j-text)] hover:border-[var(--j-accent-border)]'
                           }`}
                         >
                           {isSelected ? 'Active workspace' : 'Switch to account'}
@@ -755,7 +755,7 @@ export const JournalsScreen: React.FC<JournalsScreenProps> = React.memo(
                         <button
                           type="button"
                           onClick={() => onLogTradeInJournal(journal.id)}
-                          className="min-h-[38px] inline-flex items-center gap-1 rounded-xl bg-[#47dca0] px-3 py-1.5 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] transition whitespace-nowrap"
+                          className="min-h-[38px] inline-flex items-center gap-1 rounded-xl bg-[var(--j-accent)] px-3 py-1.5 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 transition whitespace-nowrap"
                         >
                           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                           <span>Log</span>

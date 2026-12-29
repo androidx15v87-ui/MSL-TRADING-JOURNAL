@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -16,7 +17,12 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_ALARMS, DEFAULT_FIELDS, DEFAULT_PLAYBOOK } from '../data/quotes';
 import type {
+  AIChatMessage,
+  AIConversation,
   AIMemoryItem,
+  AIModeId,
+  AIProject,
+  AISettings,
   CustomField,
   CustomFieldValue,
   JournalSettings,
@@ -186,6 +192,32 @@ function sanitizeTradePayload(uid: string, trade: Trade) {
     VALIDATION_LIMITS.tradePairMaxLength
   );
 
+  const hasChecklist =
+    typeof trade.checklistTotal === 'number' &&
+    Number.isFinite(trade.checklistTotal) &&
+    trade.checklistTotal > 0;
+  const checklistTotal = hasChecklist
+    ? Math.round(
+        clampNumber(
+          trade.checklistTotal,
+          VALIDATION_LIMITS.checklistScoreMin,
+          VALIDATION_LIMITS.checklistScoreMax,
+          0
+        )
+      )
+    : undefined;
+  const checklistScore =
+    hasChecklist && checklistTotal !== undefined
+      ? Math.round(
+          clampNumber(
+            trade.checklistScore ?? 0,
+            VALIDATION_LIMITS.checklistScoreMin,
+            checklistTotal,
+            0
+          )
+        )
+      : undefined;
+
   return {
     id,
     userId: uid,
@@ -204,6 +236,9 @@ function sanitizeTradePayload(uid: string, trade: Trade) {
     model: String(trade.model || '').slice(0, VALIDATION_LIMITS.tradeModelMaxLength),
     tags: sanitizeTags(trade.tags),
     notes: String(trade.notes || '').slice(0, VALIDATION_LIMITS.tradeNotesMaxLength),
+    ...(checklistScore !== undefined && checklistTotal !== undefined
+      ? { checklistScore, checklistTotal }
+      : {}),
     custom: sanitizeCustomMap(trade.custom),
   };
 }
@@ -417,6 +452,22 @@ function sanitizeWorkspaceFields(
     defaultRiskUnit,
     currency,
     glassTheme,
+    dailyMaxLossR: Math.round(
+      clampNumber(
+        state.settings.dailyMaxLossR ?? 0,
+        VALIDATION_LIMITS.dailyMaxLossRMin,
+        VALIDATION_LIMITS.dailyMaxLossRMax,
+        0
+      ) * 100
+    ) / 100,
+    dailyMaxTrades: Math.round(
+      clampNumber(
+        state.settings.dailyMaxTrades ?? 0,
+        VALIDATION_LIMITS.dailyMaxTradesMin,
+        VALIDATION_LIMITS.dailyMaxTradesMax,
+        0
+      )
+    ),
   };
 }
 
@@ -707,6 +758,9 @@ export function cloudSaveTrade(uid: string, trade: Trade): Promise<void> {
       model: payload.model,
       tags: payload.tags,
       notes: payload.notes,
+      ...(payload.checklistScore !== undefined && payload.checklistTotal !== undefined
+        ? { checklistScore: payload.checklistScore, checklistTotal: payload.checklistTotal }
+        : {}),
       custom: payload.custom,
       updatedAt: serverTimestamp(),
     });
@@ -942,6 +996,23 @@ export function cloudSaveAlarmsAndSettings(
     ? settings.glassTheme
     : 'midnight-glass') as NonNullable<JournalSettings['glassTheme']>;
 
+  const dailyMaxLossR = Math.round(
+    clampNumber(
+      settings.dailyMaxLossR ?? 0,
+      VALIDATION_LIMITS.dailyMaxLossRMin,
+      VALIDATION_LIMITS.dailyMaxLossRMax,
+      0
+    ) * 100
+  ) / 100;
+  const dailyMaxTrades = Math.round(
+    clampNumber(
+      settings.dailyMaxTrades ?? 0,
+      VALIDATION_LIMITS.dailyMaxTradesMin,
+      VALIDATION_LIMITS.dailyMaxTradesMax,
+      0
+    )
+  );
+
   try {
     await updateDoc(doc(db, 'users', uid), {
       quoteFrequency: freq,
@@ -950,6 +1021,8 @@ export function cloudSaveAlarmsAndSettings(
       defaultRiskUnit,
       currency,
       glassTheme,
+      dailyMaxLossR,
+      dailyMaxTrades,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1059,6 +1132,8 @@ export function cloudReplaceFullJournal(uid: string, nextState: JournalState): P
         defaultRiskUnit: wsFields.defaultRiskUnit,
         currency: wsFields.currency,
         glassTheme: wsFields.glassTheme,
+        dailyMaxLossR: wsFields.dailyMaxLossR,
+        dailyMaxTrades: wsFields.dailyMaxTrades,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -1194,6 +1269,8 @@ export function subscribeToCloudJournal(
             glassTheme: (VALIDATION_LIMITS.glassThemes.includes(String(d.glassTheme))
               ? d.glassTheme
               : 'midnight-glass') as JournalSettings['glassTheme'],
+            dailyMaxLossR: typeof d.dailyMaxLossR === 'number' ? d.dailyMaxLossR : 0,
+            dailyMaxTrades: typeof d.dailyMaxTrades === 'number' ? d.dailyMaxTrades : 0,
           },
         };
         ready.workspace = true;
@@ -1268,6 +1345,14 @@ export function subscribeToCloudJournal(
             model: String(d.model || ''),
             tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
             notes: String(d.notes || ''),
+            checklistScore:
+              typeof d.checklistScore === 'number' && Number.isFinite(d.checklistScore)
+                ? d.checklistScore
+                : undefined,
+            checklistTotal:
+              typeof d.checklistTotal === 'number' && Number.isFinite(d.checklistTotal)
+                ? d.checklistTotal
+                : undefined,
             custom: d.custom && typeof d.custom === 'object' ? d.custom : {},
             createdAt: timestampToIso(d.createdAt),
             updatedAt: timestampToIso(d.updatedAt),
@@ -1449,6 +1534,388 @@ export function subscribeToCloudMemories(
     (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, `users/${uid}/aiMemories`);
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
+    }
+  );
+}
+
+// --- J.A.R.V.I.S. Projects, Conversations & Settings Cloud Sync ---
+
+function sanitizeAIProjectPayload(uid: string, project: AIProject) {
+  const id = sanitizeId(project.id);
+  const name = (String(project.name || 'Project').trim() || 'Project').slice(
+    0,
+    VALIDATION_LIMITS.aiProjectNameMaxLength
+  );
+  const description = String(project.description || '').trim().slice(
+    0,
+    VALIDATION_LIMITS.aiProjectDescMaxLength
+  );
+  const context = String(project.context || '').trim().slice(
+    0,
+    VALIDATION_LIMITS.aiProjectContextMaxLength
+  );
+  const status = (VALIDATION_LIMITS.aiProjectStatuses.includes(String(project.status))
+    ? project.status
+    : 'active') as AIProject['status'];
+  return { id, userId: uid, name, description, context, status };
+}
+
+function sanitizeAIConversationMessages(messages: AIChatMessage[] | undefined) {
+  if (!Array.isArray(messages)) return [];
+  const compact: Array<Record<string, unknown>> = [];
+  const slice = messages.slice(-VALIDATION_LIMITS.aiConvMaxMessages);
+  for (const m of slice) {
+    if (!m || typeof m !== 'object') continue;
+    const role = m.role === 'model' ? 'model' : 'user';
+    const text = String(m.text || '').slice(0, 12000);
+    if (!text.trim() && role === 'user') continue;
+    const entry: Record<string, unknown> = {
+      id: sanitizeId(m.id),
+      role,
+      text,
+      createdAt: String(m.createdAt || new Date().toISOString()).slice(0, 40),
+    };
+    if (m.mode && VALIDATION_LIMITS.aiModes.includes(String(m.mode))) entry.mode = m.mode;
+    if (m.modelTier && VALIDATION_LIMITS.aiModelTiers.includes(String(m.modelTier))) {
+      entry.modelTier = m.modelTier;
+    }
+    if (m.feedback === 'up' || m.feedback === 'down') entry.feedback = m.feedback;
+    if (m.viaVoice) entry.viaVoice = true;
+    if (m.error) entry.error = true;
+    if (m.interrupted) entry.interrupted = true;
+    if (Array.isArray(m.actions) && m.actions.length > 0) {
+      entry.actions = m.actions.slice(0, 12).map((a) => ({
+        name: String(a.name || '').slice(0, 60),
+        label: String(a.label || '').slice(0, 200),
+        ok: Boolean(a.ok),
+      }));
+    }
+    if (Array.isArray(m.sources) && m.sources.length > 0) {
+      entry.sources = m.sources.slice(0, 10).map((s) => ({
+        title: String(s.title || 'Source').slice(0, 120),
+        uri: String(s.uri || '').slice(0, 500),
+      }));
+    }
+    // Strip base64 image dataUrls so Firestore docs stay compact and fast
+    compact.push(entry);
+  }
+  return compact;
+}
+
+function sanitizeAIConversationPayload(uid: string, conv: AIConversation) {
+  const id = sanitizeId(conv.id);
+  const title = (String(conv.title || 'New conversation').trim() || 'New conversation').slice(
+    0,
+    VALIDATION_LIMITS.aiConvTitleMaxLength
+  );
+  const mode = (VALIDATION_LIMITS.aiModes.includes(String(conv.mode))
+    ? conv.mode
+    : 'general') as AIModeId;
+  const projectId =
+    typeof conv.projectId === 'string' && conv.projectId.trim()
+      ? sanitizeId(conv.projectId)
+      : undefined;
+  const messages = sanitizeAIConversationMessages(conv.messages);
+  return {
+    id,
+    userId: uid,
+    title,
+    ...(projectId ? { projectId } : {}),
+    mode,
+    messages,
+  };
+}
+
+function sanitizeAISettingsPayload(uid: string, settings: AISettings) {
+  const theme = (VALIDATION_LIMITS.aiThemes.includes(String(settings.theme))
+    ? settings.theme
+    : 'dark') as AISettings['theme'];
+  const modelTier = (VALIDATION_LIMITS.aiModelTiers.includes(String(settings.modelTier))
+    ? settings.modelTier
+    : 'balanced') as AISettings['modelTier'];
+  const defaultMode = (VALIDATION_LIMITS.aiModes.includes(String(settings.defaultMode))
+    ? settings.defaultMode
+    : 'general') as AISettings['defaultMode'];
+  const responseStyle = (VALIDATION_LIMITS.aiResponseStyles.includes(String(settings.responseStyle))
+    ? settings.responseStyle
+    : 'balanced') as AISettings['responseStyle'];
+  return {
+    id: 'preferences',
+    userId: uid,
+    theme,
+    modelTier,
+    defaultMode,
+    responseStyle,
+    memoryEnabled: Boolean(settings.memoryEnabled),
+    showTimestamps: Boolean(settings.showTimestamps),
+  };
+}
+
+export function cloudSaveAIProject(uid: string, project: AIProject): Promise<void> {
+  return withCloudSyncTracking(async () => {
+    const payload = sanitizeAIProjectPayload(uid, project);
+    const path = `users/${uid}/aiProjects/${payload.id}`;
+    const ref = doc(db, 'users', uid, 'aiProjects', payload.id);
+
+    let exists = false;
+    try {
+      exists = (await getDoc(ref)).exists();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+
+    try {
+      if (exists) {
+        await updateDoc(ref, {
+          name: payload.name,
+          description: payload.description,
+          context: payload.context,
+          status: payload.status,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, exists ? OperationType.UPDATE : OperationType.CREATE, path);
+    }
+  });
+}
+
+export function cloudDeleteAIProject(uid: string, projectId: string): Promise<void> {
+  return withCloudSyncTracking(async () => {
+    const cleanId = sanitizeId(projectId);
+    const path = `users/${uid}/aiProjects/${cleanId}`;
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'aiProjects', cleanId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  });
+}
+
+export function subscribeToCloudAIProjects(
+  uid: string,
+  onProjects: (projects: AIProject[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, 'users', uid, 'aiProjects'), where('userId', '==', uid)),
+    (snap) => {
+      const items: AIProject[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          const status = (VALIDATION_LIMITS.aiProjectStatuses.includes(String(d.status))
+            ? String(d.status)
+            : 'active') as AIProject['status'];
+          return {
+            id: String(d.id || docSnap.id),
+            name: String(d.name || 'Project').trim(),
+            description: String(d.description || '').trim(),
+            context: String(d.context || '').trim(),
+            status,
+            createdAt: timestampToIso(d.createdAt),
+            updatedAt: timestampToIso(d.updatedAt),
+          };
+        })
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onProjects(items);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `users/${uid}/aiProjects`);
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
+    }
+  );
+}
+
+export function cloudSaveAIConversation(uid: string, conv: AIConversation): Promise<void> {
+  return withCloudSyncTracking(async () => {
+    const payload = sanitizeAIConversationPayload(uid, conv);
+    const path = `users/${uid}/aiConversations/${payload.id}`;
+    const ref = doc(db, 'users', uid, 'aiConversations', payload.id);
+
+    let exists = false;
+    try {
+      exists = (await getDoc(ref)).exists();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+
+    try {
+      if (exists) {
+        await updateDoc(ref, {
+          title: payload.title,
+          projectId: payload.projectId ? payload.projectId : deleteField(),
+          mode: payload.mode,
+          messages: payload.messages,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, exists ? OperationType.UPDATE : OperationType.CREATE, path);
+    }
+  });
+}
+
+export function cloudDeleteAIConversation(uid: string, conversationId: string): Promise<void> {
+  return withCloudSyncTracking(async () => {
+    const cleanId = sanitizeId(conversationId);
+    const path = `users/${uid}/aiConversations/${cleanId}`;
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'aiConversations', cleanId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  });
+}
+
+export function subscribeToCloudAIConversations(
+  uid: string,
+  onConversations: (conversations: AIConversation[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, 'users', uid, 'aiConversations'), where('userId', '==', uid)),
+    (snap) => {
+      const items: AIConversation[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          const mode = (VALIDATION_LIMITS.aiModes.includes(String(d.mode))
+            ? String(d.mode)
+            : 'general') as AIModeId;
+          const rawMsgs = Array.isArray(d.messages) ? d.messages : [];
+          const messages: AIChatMessage[] = rawMsgs
+            .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+            .map((m) => ({
+              id: String(m.id || generateId()),
+              role: m.role === 'model' ? 'model' : 'user',
+              text: String(m.text || ''),
+              createdAt: String(m.createdAt || timestampToIso(d.updatedAt)),
+              mode:
+                typeof m.mode === 'string' && VALIDATION_LIMITS.aiModes.includes(m.mode)
+                  ? (m.mode as AIModeId)
+                  : undefined,
+              modelTier:
+                typeof m.modelTier === 'string' &&
+                VALIDATION_LIMITS.aiModelTiers.includes(m.modelTier)
+                  ? (m.modelTier as AISettings['modelTier'])
+                  : undefined,
+              feedback: m.feedback === 'up' || m.feedback === 'down' ? m.feedback : undefined,
+              viaVoice: m.viaVoice ? true : undefined,
+              error: m.error ? true : undefined,
+              interrupted: m.interrupted ? true : undefined,
+              actions: Array.isArray(m.actions) ? (m.actions as AIChatMessage['actions']) : undefined,
+              sources: Array.isArray(m.sources) ? (m.sources as AIChatMessage['sources']) : undefined,
+            }));
+          return {
+            id: String(d.id || docSnap.id),
+            title: String(d.title || 'New conversation'),
+            projectId:
+              typeof d.projectId === 'string' && d.projectId.trim() ? d.projectId.trim() : undefined,
+            mode,
+            messages,
+            updatedAt: timestampToIso(d.updatedAt),
+          };
+        })
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onConversations(items);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `users/${uid}/aiConversations`);
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
+    }
+  );
+}
+
+export function cloudSaveAISettings(uid: string, settings: AISettings): Promise<void> {
+  return withCloudSyncTracking(async () => {
+    const payload = sanitizeAISettingsPayload(uid, settings);
+    const path = `users/${uid}/aiSettings/preferences`;
+    const ref = doc(db, 'users', uid, 'aiSettings', 'preferences');
+
+    let exists = false;
+    try {
+      exists = (await getDoc(ref)).exists();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+
+    try {
+      if (exists) {
+        await updateDoc(ref, {
+          theme: payload.theme,
+          modelTier: payload.modelTier,
+          defaultMode: payload.defaultMode,
+          responseStyle: payload.responseStyle,
+          memoryEnabled: payload.memoryEnabled,
+          showTimestamps: payload.showTimestamps,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, exists ? OperationType.UPDATE : OperationType.CREATE, path);
+    }
+  });
+}
+
+export function subscribeToCloudAISettings(
+  uid: string,
+  onSettings: (settings: AISettings | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'users', uid, 'aiSettings', 'preferences'),
+    (snap) => {
+      if (!snap.exists()) {
+        onSettings(null);
+        return;
+      }
+      const d = snap.data();
+      onSettings({
+        theme: VALIDATION_LIMITS.aiThemes.includes(String(d.theme))
+          ? (d.theme as AISettings['theme'])
+          : 'dark',
+        modelTier: VALIDATION_LIMITS.aiModelTiers.includes(String(d.modelTier))
+          ? (d.modelTier as AISettings['modelTier'])
+          : 'balanced',
+        defaultMode: VALIDATION_LIMITS.aiModes.includes(String(d.defaultMode))
+          ? (d.defaultMode as AISettings['defaultMode'])
+          : 'general',
+        responseStyle: VALIDATION_LIMITS.aiResponseStyles.includes(String(d.responseStyle))
+          ? (d.responseStyle as AISettings['responseStyle'])
+          : 'balanced',
+        memoryEnabled: typeof d.memoryEnabled === 'boolean' ? d.memoryEnabled : true,
+        showTimestamps: typeof d.showTimestamps === 'boolean' ? d.showTimestamps : false,
+      });
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `users/${uid}/aiSettings/preferences`);
       } catch (wrapped) {
         onError?.(wrapped);
       }

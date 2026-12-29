@@ -108,3 +108,27 @@ export function removeAIMemory(
   }
   return { removed, nextList: kept };
 }
+
+export function updateAIMemoryById(
+  existing: AIMemoryItem[],
+  id: string,
+  content: string,
+  category: AIMemoryCategory
+): { item: AIMemoryItem; nextList: AIMemoryItem[] } | null {
+  const clean = content.trim().slice(0, VALIDATION_LIMITS.memoryContentMaxLength);
+  if (!clean || !id) return null;
+  const target = existing.find((m) => m.id === id);
+  if (!target) return null;
+
+  const updated: AIMemoryItem = {
+    ...target,
+    content: clean,
+    category: normalizeMemoryCategory(category),
+    updatedAt: new Date().toISOString(),
+  };
+  const nextList = existing
+    .map((m) => (m.id === id ? updated : m))
+    .slice(0, MAX_MEMORIES);
+  saveAIMemories(nextList);
+  return { item: updated, nextList };
+}

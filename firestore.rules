@@ -73,6 +73,8 @@ service cloud.firestore {
           'defaultRiskUnit',
           'currency',
           'glassTheme',
+          'dailyMaxLossR',
+          'dailyMaxTrades',
           'createdAt',
           'updatedAt'
         ])
@@ -93,6 +95,8 @@ service cloud.firestore {
         && (!('defaultRiskUnit' in data) || (data.defaultRiskUnit is string && data.defaultRiskUnit in ['r', 'percent', 'money', 'value']))
         && (!('currency' in data) || isBoundedString(data.currency, 1, 8))
         && (!('glassTheme' in data) || (data.glassTheme is string && data.glassTheme in ['midnight-glass', 'frost-blue', 'obsidian-gold']))
+        && (!('dailyMaxLossR' in data) || (data.dailyMaxLossR is number && data.dailyMaxLossR >= 0 && data.dailyMaxLossR <= 1000))
+        && (!('dailyMaxTrades' in data) || (data.dailyMaxTrades is number && data.dailyMaxTrades >= 0 && data.dailyMaxTrades <= 100))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -182,6 +186,8 @@ service cloud.firestore {
           'model',
           'tags',
           'notes',
+          'checklistScore',
+          'checklistTotal',
           'custom',
           'createdAt',
           'updatedAt'
@@ -215,6 +221,9 @@ service cloud.firestore {
         && isBoundedString(data.model, 0, 120)
         && isValidStringList(data.tags, 15, 40)
         && isBoundedString(data.notes, 0, 10000)
+        && (!('checklistScore' in data) || (data.checklistScore is number && data.checklistScore >= 0 && data.checklistScore <= 200))
+        && (!('checklistTotal' in data) || (data.checklistTotal is number && data.checklistTotal >= 0 && data.checklistTotal <= 200))
+        && (!('checklistScore' in data) || !('checklistTotal' in data) || data.checklistScore <= data.checklistTotal)
         && data.custom is map
         && data.custom.keys().size() <= 40
         && data.createdAt is timestamp
@@ -357,6 +366,124 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAIProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'name',
+          'description',
+          'context',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'name',
+          'description',
+          'context',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == projectId
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && isBoundedString(data.name, 1, 80)
+        && isBoundedString(data.description, 0, 280)
+        && isBoundedString(data.context, 0, 2000)
+        && data.status is string
+        && data.status in ['active', 'paused', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAIConversation(data, userId, conversationId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'title',
+          'mode',
+          'messages',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'title',
+          'projectId',
+          'mode',
+          'messages',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == conversationId
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && isBoundedString(data.title, 1, 120)
+        && (!('projectId' in data) || isValidId(data.projectId))
+        && data.mode is string
+        && data.mode in ['general', 'strategic', 'research', 'coding', 'study', 'msl']
+        && data.messages is list
+        && data.messages.size() <= 60
+        && (data.messages.size() == 0 || (
+          data.messages[0] is map
+          && data.messages[0].keys().hasAll(['id', 'role', 'text', 'createdAt'])
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAISettings(data, userId, settingId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'theme',
+          'modelTier',
+          'defaultMode',
+          'responseStyle',
+          'memoryEnabled',
+          'showTimestamps',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'theme',
+          'modelTier',
+          'defaultMode',
+          'responseStyle',
+          'memoryEnabled',
+          'showTimestamps',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == settingId
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.theme is string
+        && data.theme in ['dark', 'light']
+        && data.modelTier is string
+        && data.modelTier in ['fast', 'balanced', 'deep']
+        && data.defaultMode is string
+        && data.defaultMode in ['general', 'strategic', 'research', 'coding', 'study', 'msl']
+        && data.responseStyle is string
+        && data.responseStyle in ['concise', 'balanced', 'detailed']
+        && data.memoryEnabled is bool
+        && data.showTimestamps is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId) && (resource == null || existing().uid == request.auth.uid);
@@ -389,6 +516,8 @@ service cloud.firestore {
             'defaultRiskUnit',
             'currency',
             'glassTheme',
+            'dailyMaxLossR',
+            'dailyMaxTrades',
             'updatedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly([
@@ -405,6 +534,8 @@ service cloud.firestore {
             'defaultRiskUnit',
             'currency',
             'glassTheme',
+            'dailyMaxLossR',
+            'dailyMaxTrades',
             'updatedAt'
           ])
         );
@@ -485,6 +616,8 @@ service cloud.firestore {
             'model',
             'tags',
             'notes',
+            'checklistScore',
+            'checklistTotal',
             'custom',
             'updatedAt'
           ]);
@@ -614,6 +747,94 @@ service cloud.firestore {
             'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(memoryId) && hasWorkspace(userId) && existing().userId == request.auth.uid;
+      }
+
+      match /aiProjects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId) && hasWorkspace(userId) && (resource == null || existing().userId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(projectId)
+          && isValidAIProject(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId);
+        allow update: if isOwner(userId)
+          && isValidId(projectId)
+          && isValidAIProject(incoming(), userId, projectId)
+          && hasWorkspace(userId)
+          && existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'description',
+            'context',
+            'status',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(projectId) && hasWorkspace(userId) && existing().userId == request.auth.uid;
+      }
+
+      match /aiConversations/{conversationId} {
+        allow get: if isOwner(userId) && isValidId(conversationId) && hasWorkspace(userId) && (resource == null || existing().userId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(conversationId)
+          && isValidAIConversation(incoming(), userId, conversationId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId);
+        allow update: if isOwner(userId)
+          && isValidId(conversationId)
+          && isValidAIConversation(incoming(), userId, conversationId)
+          && hasWorkspace(userId)
+          && existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'projectId',
+            'mode',
+            'messages',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(conversationId) && hasWorkspace(userId) && existing().userId == request.auth.uid;
+      }
+
+      match /aiSettings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId) && hasWorkspace(userId) && (resource == null || existing().userId == request.auth.uid);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(settingId)
+          && settingId == 'preferences'
+          && isValidAISettings(incoming(), userId, settingId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasWorkspace(userId);
+        allow update: if isOwner(userId)
+          && isValidId(settingId)
+          && settingId == 'preferences'
+          && isValidAISettings(incoming(), userId, settingId)
+          && hasWorkspace(userId)
+          && existing().userId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme',
+            'modelTier',
+            'defaultMode',
+            'responseStyle',
+            'memoryEnabled',
+            'showTimestamps',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(settingId) && hasWorkspace(userId) && existing().userId == request.auth.uid;
       }
     }
   }

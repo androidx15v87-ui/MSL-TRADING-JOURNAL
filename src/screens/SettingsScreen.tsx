@@ -97,6 +97,8 @@ interface SettingsScreenProps {
   onForceSyncToCloud: () => Promise<void> | void;
   onLockApp: () => void;
   onToast: (msg: string) => void;
+  appTheme?: 'dark' | 'light';
+  onChangeAppTheme?: (theme: 'dark' | 'light') => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -113,6 +115,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onForceSyncToCloud,
   onLockApp,
   onToast,
+  appTheme = 'dark',
+  onChangeAppTheme,
 }) => {
   const { user, authBusy, cloudStatus, isSyncing, cloudError } = useFirebase();
   const [alarmDraft, setAlarmDraft] = useState<SessionAlarm[]>(alarms);
@@ -122,6 +126,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [defaultRiskUnit, setDefaultRiskUnit] = useState<MetricUnit>(settings.defaultRiskUnit || 'r');
   const [currencySymbol, setCurrencySymbol] = useState<string>(settings.currency || 'R');
   const [glassTheme, setGlassTheme] = useState<GlassTheme>(settings.glassTheme || 'midnight-glass');
+  const [dailyMaxLossR, setDailyMaxLossR] = useState<string>(
+    settings.dailyMaxLossR ? String(settings.dailyMaxLossR) : ''
+  );
+  const [dailyMaxTrades, setDailyMaxTrades] = useState<string>(
+    settings.dailyMaxTrades ? String(settings.dailyMaxTrades) : ''
+  );
 
   const [displayName, setDisplayName] = useState(profile.name);
   const [defaultMarket, setDefaultMarket] = useState(profile.market);
@@ -160,6 +170,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     setDefaultRiskUnit(settings.defaultRiskUnit || 'r');
     setCurrencySymbol(settings.currency || 'R');
     setGlassTheme(settings.glassTheme || 'midnight-glass');
+    setDailyMaxLossR(settings.dailyMaxLossR ? String(settings.dailyMaxLossR) : '');
+    setDailyMaxTrades(settings.dailyMaxTrades ? String(settings.dailyMaxTrades) : '');
   }, [settings]);
 
   useEffect(() => {
@@ -183,6 +195,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   const nativeAndroid = hasAndroidNativeAlarms();
 
+  const buildSettingsPayload = (overrides?: Partial<JournalSettings>): JournalSettings => {
+    const lossVal = Math.max(0, Math.min(1000, Number(dailyMaxLossR || 0)));
+    const tradesVal = Math.max(0, Math.min(100, Math.round(Number(dailyMaxTrades || 0))));
+    return {
+      quoteFrequency: quoteFreq,
+      quoteNotifications: quoteNotifs,
+      defaultPnlUnit,
+      defaultRiskUnit,
+      currency: currencySymbol.trim().slice(0, 8) || 'R',
+      glassTheme,
+      dailyMaxLossR: Number.isFinite(lossVal) ? lossVal : 0,
+      dailyMaxTrades: Number.isFinite(tradesVal) ? tradesVal : 0,
+      ...overrides,
+    };
+  };
+
   const handleSelectTheme = async (nextTheme: GlassTheme) => {
     setGlassTheme(nextTheme);
     document.documentElement.dataset.glassTheme = nextTheme;
@@ -191,29 +219,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     } catch {
       // Ignore storage failures
     }
-    const nextSettings: JournalSettings = {
-      quoteFrequency: quoteFreq,
-      quoteNotifications: quoteNotifs,
-      defaultPnlUnit,
-      defaultRiskUnit,
-      currency: currencySymbol.trim() || 'R',
-      glassTheme: nextTheme,
-    };
-    await onSaveAlarmsAndSettings(alarmDraft, nextSettings);
+    await onSaveAlarmsAndSettings(alarmDraft, buildSettingsPayload({ glassTheme: nextTheme }));
     const chosen = GLASS_THEME_OPTIONS.find((t) => t.id === nextTheme)?.label || 'Midnight Glass';
     onToast(`Theme switched to ${chosen}.`);
   };
 
   const handleSaveAlarms = async () => {
-    const nextSettings: JournalSettings = {
-      quoteFrequency: quoteFreq,
-      quoteNotifications: quoteNotifs,
-      defaultPnlUnit,
-      defaultRiskUnit,
-      currency: currencySymbol.trim() || 'R',
-      glassTheme,
-    };
-    await onSaveAlarmsAndSettings(alarmDraft, nextSettings);
+    await onSaveAlarmsAndSettings(alarmDraft, buildSettingsPayload());
     const synced = syncNativeAlarms(alarmDraft);
     onToast(
       synced
@@ -282,14 +294,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       name: displayName.trim(),
       market: defaultMarket.trim(),
     });
-    await onSaveAlarmsAndSettings(alarmDraft, {
-      quoteFrequency: quoteFreq,
-      quoteNotifications: quoteNotifs,
-      defaultPnlUnit,
-      defaultRiskUnit,
-      currency: cleanCurr,
-      glassTheme,
-    });
+    await onSaveAlarmsAndSettings(alarmDraft, buildSettingsPayload({ currency: cleanCurr }));
   };
 
   const handleTogglePinLock = () => {
@@ -386,52 +391,60 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-medium text-[#8df0c0]">
+        <p className="text-xs font-medium text-[var(--j-accent)]">
           Workspace controls
         </p>
-        <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[#eef3fb]">Settings</h2>
-        <p className="mt-1 text-sm text-[#8b9ab0]">
+        <h2 className="mt-0.5 font-display text-2xl font-extrabold text-[var(--j-text)]">Settings</h2>
+        <p className="mt-1 text-sm text-[var(--j-text-muted)]">
           Manage your 4-digit PIN lock, cloud sync, session alarms, discipline reminders, and backups.
         </p>
       </div>
 
-      {/* Compact Glassmorphism Theme Switcher */}
+      {/* Unified Obsidian Dark / Light Appearance Switcher */}
       <article className="rounded-2xl glass-card px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-9 w-9 rounded-xl glass-subcard flex items-center justify-center shrink-0 text-[#8df0c0]">
+          <div className="h-9 w-9 rounded-xl glass-subcard flex items-center justify-center shrink-0 text-[var(--j-accent)]">
             <Palette className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-bold text-[#eef3fb]">Theme</h3>
-            <p className="text-xs text-[#8b9ab0] truncate">
-              Glassmorphism surface tone across cards &amp; overlays
+            <h3 className="text-sm font-bold text-[var(--j-text)]">Appearance</h3>
+            <p className="text-xs text-[var(--j-text-muted)] truncate">
+              Unified obsidian dark or light interface across the journal &amp; J.A.R.V.I.S.
             </p>
           </div>
         </div>
 
         <div
           role="group"
-          aria-label="Glassmorphism theme"
-          className="inline-flex flex-wrap items-center gap-1.5 rounded-xl glass-subcard p-1 shrink-0"
+          aria-label="App appearance theme"
+          className="inline-flex items-center gap-1 rounded-xl glass-subcard p-1 shrink-0"
         >
-          {GLASS_THEME_OPTIONS.map((option) => {
-            const active = glassTheme === option.id;
+          {(
+            [
+              { id: 'dark' as const, label: 'Obsidian Dark' },
+              { id: 'light' as const, label: 'Light' },
+            ]
+          ).map((option) => {
+            const active = appTheme === option.id;
             return (
               <button
                 key={option.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => void handleSelectTheme(option.id)}
-                className={`min-h-[36px] inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                onClick={() => {
+                  if (onChangeAppTheme) {
+                    onChangeAppTheme(option.id);
+                    onToast(`Switched to ${option.label} mode.`);
+                  } else {
+                    void handleSelectTheme(glassTheme);
+                  }
+                }}
+                className={`min-h-[36px] inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-white/[0.12] border border-white/25 text-[#eef3fb] shadow-sm'
-                    : 'border border-transparent text-[#8b9ab0] hover:text-[#eef3fb] hover:bg-white/[0.04]'
+                    ? 'bg-[var(--j-accent)] text-[var(--j-accent-fg)]'
+                    : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                 }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`h-3 w-3 rounded-full bg-gradient-to-br ${option.swatchClass} ring-1 ring-white/25 shrink-0`}
-                />
                 <span>{option.label}</span>
               </button>
             );
@@ -441,17 +454,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       {/* Cloud Account & Firestore Sync */}
       <article className="rounded-2xl glass-card p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-white/[0.08]">
+        <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
           <div>
-            <p className="text-xs font-medium text-[#8df0c0]">
+            <p className="text-xs font-medium text-[var(--j-accent)]">
               Account &amp; Cloud Database
             </p>
-            <h3 className="text-base font-bold text-[#eef3fb]">
+            <h3 className="text-base font-bold text-[var(--j-text)]">
               {user ? 'Cloud Firestore sync active' : 'Connect Google Account & Cloud Database'}
             </h3>
           </div>
           {user ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#47dca0]/15 border border-[#47dca0]/35 px-2.5 py-1 text-xs font-semibold text-[#8df0c0]">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] px-2.5 py-1 text-xs font-semibold text-[var(--j-accent)]">
               {isSyncing || cloudStatus === 'connecting' ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" />
@@ -459,8 +472,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 </>
               ) : cloudStatus === 'error' ? (
                 <>
-                  <CloudOff className="w-3.5 h-3.5 text-[#ff7d91]" />
-                  <span className="text-[#ff7d91]">Error</span>
+                  <CloudOff className="w-3.5 h-3.5 text-[var(--j-error)]" />
+                  <span className="text-[var(--j-error)]">Error</span>
                 </>
               ) : (
                 <>
@@ -470,12 +483,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               )}
             </span>
           ) : (
-            <Cloud className="w-5 h-5 text-[#8ebeff]" />
+            <Cloud className="w-5 h-5 text-[var(--j-accent)]" />
           )}
         </div>
 
         {cloudError && (
-          <div className="rounded-xl border border-[#ff7d91]/35 bg-[#ff7d91]/10 px-3.5 py-2.5 text-xs text-[#ffb4bf]">
+          <div className="rounded-xl border border-[var(--j-error)]/35 bg-[var(--j-error-soft)] px-3.5 py-2.5 text-xs text-[var(--j-error)]">
             {cloudError}
           </div>
         )}
@@ -488,19 +501,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   src={user.photoURL}
                   alt={user.displayName || 'Google profile'}
                   referrerPolicy="no-referrer"
-                  className="h-11 w-11 rounded-xl object-cover border border-white/15 shrink-0"
+                  className="h-11 w-11 rounded-xl object-cover border border-[var(--j-border-strong)] shrink-0"
                 />
               ) : (
-                <div className="h-11 w-11 rounded-xl bg-[#47dca0]/20 border border-[#47dca0]/35 flex items-center justify-center font-display text-sm font-bold text-[#8df0c0] shrink-0">
+                <div className="h-11 w-11 rounded-xl bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] flex items-center justify-center font-display text-sm font-bold text-[var(--j-accent)] shrink-0">
                   {(user.displayName || user.email || 'T').slice(0, 1).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#eef3fb] truncate">
+                <p className="text-sm font-bold text-[var(--j-text)] truncate">
                   {user.displayName || 'Verified Trader'}
                 </p>
-                <p className="text-xs text-[#8b9ab0] truncate">{user.email}</p>
-                <p className="mt-0.5 text-[11px] text-[#8df0c0]">
+                <p className="text-xs text-[var(--j-text-muted)] truncate">{user.email}</p>
+                <p className="mt-0.5 text-[11px] text-[var(--j-accent)]">
                   Private Cloud Firestore vault · Real-time multi-device sync
                 </p>
               </div>
@@ -511,16 +524,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 type="button"
                 onClick={handleForceSync}
                 disabled={syncingNow || authBusy}
-                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[#111c2d] border border-[#23344f] px-3.5 py-2 text-xs font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 disabled:opacity-50 transition"
+                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-3.5 py-2 text-xs font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] disabled:opacity-50 transition"
               >
-                <RefreshCw className={`w-3.5 h-3.5 text-[#8df0c0] ${syncingNow ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 text-[var(--j-accent)] ${syncingNow ? 'animate-spin' : ''}`} />
                 <span>{syncingNow ? 'Uploading…' : 'Push local to cloud'}</span>
               </button>
               <button
                 type="button"
                 onClick={onSignOut}
                 disabled={authBusy}
-                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[#ff7d91]/35 bg-[#ff7d91]/10 px-3.5 py-2 text-xs font-semibold text-[#ff7d91] hover:bg-[#ff7d91]/20 disabled:opacity-50 transition"
+                className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[var(--j-error)]/35 bg-[var(--j-error-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--j-error)] hover:bg-[var(--j-error-soft)] disabled:opacity-50 transition"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign out</span>
@@ -530,10 +543,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl glass-subcard p-4">
             <div className="space-y-1">
-              <p className="text-sm font-bold text-[#eef3fb]">
+              <p className="text-sm font-bold text-[var(--j-text)]">
                 Sync your journal privately across devices
               </p>
-              <p className="text-xs text-[#8b9ab0] leading-relaxed">
+              <p className="text-xs text-[var(--j-text-muted)] leading-relaxed">
                 Currently running offline-first on this device. Sign in with Google to back up and sync all trades, chart screenshots, models, custom properties, playbook, and alarms to your private Cloud Firestore database.
               </p>
             </div>
@@ -541,7 +554,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               type="button"
               onClick={onSignIn}
               disabled={authBusy}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#47dca0] px-5 py-2.5 text-sm font-bold text-[#051612] hover:bg-[#62e4b0] disabled:opacity-50 transition shrink-0 whitespace-nowrap"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-accent)] px-5 py-2.5 text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-50 transition shrink-0 whitespace-nowrap"
             >
               <LogIn className="w-4 h-4" />
               <span>{authBusy ? 'Signing in…' : 'Sign in with Google'}</span>
@@ -553,14 +566,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Session Alarms & Quote Reminders */}
         <article className="rounded-2xl glass-card p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/[0.08]">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
             <div>
-              <p className="text-xs font-medium text-[#8df0c0]">
+              <p className="text-xs font-medium text-[var(--j-accent)]">
                 Local alerts
               </p>
-              <h3 className="text-base font-bold text-[#eef3fb]">Session alarms</h3>
+              <h3 className="text-base font-bold text-[var(--j-text)]">Session alarms</h3>
             </div>
-            <Bell className="w-5 h-5 text-[#47dca0]" />
+            <Bell className="w-5 h-5 text-[var(--j-accent)]" />
           </div>
 
           <div className="space-y-2.5">
@@ -570,8 +583,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 className="flex items-center justify-between gap-3 rounded-xl glass-subcard px-3.5 py-2.5"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#eef3fb]">{alarm.name}</p>
-                  <p className="text-[11px] text-[#7c8ca6]">Device local timezone</p>
+                  <p className="text-sm font-semibold text-[var(--j-text)]">{alarm.name}</p>
+                  <p className="text-[11px] text-[var(--j-text-muted)]">Device local timezone</p>
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
@@ -585,7 +598,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         prev.map((item, i) => (i === idx ? { ...item, time: val } : item))
                       );
                     }}
-                    className="min-h-[40px] rounded-lg bg-[#0d1423] border border-[#24344d] px-2.5 py-1 text-sm font-mono tabular-nums text-[#eef3fb] focus:border-[#47dca0] focus:outline-none"
+                    className="min-h-[40px] rounded-lg bg-[var(--j-surface)] border border-[var(--j-border-strong)] px-2.5 py-1 text-sm font-mono tabular-nums text-[var(--j-text)] focus:border-[var(--j-accent)] focus:outline-none"
                   />
 
                   <button
@@ -602,12 +615,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     }
                     className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
                       alarm.enabled
-                        ? 'bg-[#47dca0] border-[#47dca0]'
-                        : 'bg-[#131d31] border-[#263754]'
+                        ? 'bg-[var(--j-accent)] border-[var(--j-accent)]'
+                        : 'bg-[var(--j-surface)] border-[var(--j-border-strong)]'
                     }`}
                   >
                     <span
-                      className={`inline-block h-5 w-5 rounded-full bg-[#080d18] transition-transform ${
+                      className={`inline-block h-5 w-5 rounded-full bg-[var(--j-bg)] transition-transform ${
                         alarm.enabled ? 'translate-x-6' : 'translate-x-1'
                       }`}
                     />
@@ -621,7 +634,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <button
               type="button"
               onClick={handleSaveAlarms}
-              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#47dca0] px-4 py-2 text-sm font-bold text-[#051612] hover:bg-[#62e4b0] transition"
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-accent)] px-4 py-2 text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 transition"
             >
               <Save className="w-4 h-4" />
               <span>Save session times</span>
@@ -629,13 +642,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <button
               type="button"
               onClick={handleEnableNotifications}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#111c2d] border border-[#23344f] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-4 py-2 text-sm font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
             >
               <span>Enable notifications</span>
             </button>
           </div>
 
-          <div className="rounded-xl glass-subcard px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[#8b9ab0]">
+          <div className="rounded-xl glass-subcard px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-[var(--j-text-muted)]">
             <span>
               {nativeAndroid
                 ? 'Android native alarm engine active. Alerts silence & auto-snooze while logging a trade.'
@@ -645,31 +658,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <button
                 type="button"
                 onClick={handleTestNotification}
-                className="font-semibold text-[#8df0c0] hover:underline shrink-0"
+                className="font-semibold text-[var(--j-accent)] hover:underline shrink-0"
               >
                 Test
               </button>
             )}
           </div>
 
-          <div className="pt-3 border-t border-white/[0.08] space-y-3.5">
+          <div className="pt-3 border-t border-[var(--j-border)] space-y-3.5">
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-[#a9b7cc]">Quote reminder frequency</span>
+              <span className="text-xs font-medium text-[var(--j-text-secondary)]">Quote reminder frequency</span>
               <select
                 value={quoteFreq}
                 onChange={async (e) => {
                   const val = Number(e.target.value);
                   setQuoteFreq(val);
-                  await onSaveAlarmsAndSettings(alarmDraft, {
-                    quoteFrequency: val,
-                    quoteNotifications: quoteNotifs,
-                    defaultPnlUnit,
-                    defaultRiskUnit,
-                    currency: currencySymbol.trim() || 'R',
-                    glassTheme,
-                  });
+                  await onSaveAlarmsAndSettings(
+                    alarmDraft,
+                    buildSettingsPayload({ quoteFrequency: val })
+                  );
                 }}
-                className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[#eef3fb] focus:border-[#47dca0] focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[var(--j-text)] focus:border-[var(--j-accent)] focus:outline-none"
               >
                 <option value={30}>Every 30 minutes while open</option>
                 <option value={60}>Every 1 hour while open</option>
@@ -681,10 +690,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
             <div className="flex items-center justify-between gap-3 rounded-xl glass-subcard px-3.5 py-3">
               <div>
-                <p className="text-sm font-semibold text-[#eef3fb]">
+                <p className="text-sm font-semibold text-[var(--j-text)]">
                   Motivational quote notifications
                 </p>
-                <p className="text-xs text-[#7c8ca6]">
+                <p className="text-xs text-[var(--j-text-muted)]">
                   Verses, life and trading discipline reminders
                 </p>
               </div>
@@ -696,23 +705,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 onClick={async () => {
                   const next = !quoteNotifs;
                   setQuoteNotifs(next);
-                  await onSaveAlarmsAndSettings(alarmDraft, {
-                    quoteFrequency: quoteFreq,
-                    quoteNotifications: next,
-                    defaultPnlUnit,
-                    defaultRiskUnit,
-                    currency: currencySymbol.trim() || 'R',
-                    glassTheme,
-                  });
+                  await onSaveAlarmsAndSettings(
+                    alarmDraft,
+                    buildSettingsPayload({ quoteNotifications: next })
+                  );
                 }}
                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
                   quoteNotifs
-                    ? 'bg-[#47dca0] border-[#47dca0]'
-                    : 'bg-[#131d31] border-[#263754]'
+                    ? 'bg-[var(--j-accent)] border-[var(--j-accent)]'
+                    : 'bg-[var(--j-surface)] border-[var(--j-border-strong)]'
                 }`}
               >
                 <span
-                  className={`inline-block h-5 w-5 rounded-full bg-[#080d18] transition-transform ${
+                  className={`inline-block h-5 w-5 rounded-full bg-[var(--j-bg)] transition-transform ${
                     quoteNotifs ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
@@ -723,22 +728,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* Security & App Lock + Backup, Privacy & Preferences */}
         <article className="rounded-2xl glass-card p-5 space-y-5">
-          <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/[0.08]">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
             <div>
-              <p className="text-xs font-medium text-[#8df0c0]">
+              <p className="text-xs font-medium text-[var(--j-accent)]">
                 App security &amp; data control
               </p>
-              <h3 className="text-base font-bold text-[#eef3fb]">PIN Lock, Biometrics &amp; Privacy</h3>
+              <h3 className="text-base font-bold text-[var(--j-text)]">PIN Lock, Biometrics &amp; Privacy</h3>
             </div>
-            <ShieldCheck className="w-5 h-5 text-[#47dca0]" />
+            <ShieldCheck className="w-5 h-5 text-[var(--j-accent)]" />
           </div>
 
           {/* 4-Digit PIN & Biometrics Authentication Controls */}
           <div className="rounded-xl glass-subcard p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#eef3fb]">4-Digit PIN App Lock</p>
-                <p className="text-xs text-[#8b9ab0]">
+                <p className="text-sm font-bold text-[var(--j-text)]">4-Digit PIN App Lock</p>
+                <p className="text-xs text-[var(--j-text-muted)]">
                   Show full-screen lock vault after entry animation
                 </p>
               </div>
@@ -750,12 +755,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 onClick={handleTogglePinLock}
                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
                   pinLockActive
-                    ? 'bg-[#47dca0] border-[#47dca0]'
-                    : 'bg-[#131d31] border-[#263754]'
+                    ? 'bg-[var(--j-accent)] border-[var(--j-accent)]'
+                    : 'bg-[var(--j-surface)] border-[var(--j-border-strong)]'
                 }`}
               >
                 <span
-                  className={`inline-block h-5 w-5 rounded-full bg-[#080d18] transition-transform ${
+                  className={`inline-block h-5 w-5 rounded-full bg-[var(--j-bg)] transition-transform ${
                     pinLockActive ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
@@ -772,12 +777,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder={pinExists ? 'New 4-digit PIN' : 'Set 4-digit PIN'}
                 aria-label="4-digit PIN"
-                className="flex-1 min-w-[140px] min-h-[42px] rounded-xl glass-input px-3 py-2 text-sm font-mono tabular-nums tracking-[0.35em] text-[#eef3fb] placeholder:tracking-normal focus:outline-none"
+                className="flex-1 min-w-[140px] min-h-[42px] rounded-xl glass-input px-3 py-2 text-sm font-mono tabular-nums tracking-[0.35em] text-[var(--j-text)] placeholder:tracking-normal focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={savingPin || newPinInput.length !== 4}
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#47dca0] px-4 py-2 text-xs font-bold text-[#051612] hover:bg-[#62e4b0] disabled:opacity-45 transition whitespace-nowrap"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--j-accent)] px-4 py-2 text-xs font-bold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-45 transition whitespace-nowrap"
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>{pinExists ? 'Update PIN' : 'Save PIN'}</span>
@@ -785,33 +790,33 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <button
                 type="button"
                 onClick={onLockApp}
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#111c2d] border border-[#23344f] px-3.5 py-2 text-xs font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 transition whitespace-nowrap"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-3.5 py-2 text-xs font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition whitespace-nowrap"
               >
-                <Lock className="w-3.5 h-3.5 text-[#8df0c0]" />
+                <Lock className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                 <span>Lock now</span>
               </button>
             </form>
 
             {pinLockActive && pinExists && (
-              <div className="space-y-3 pt-2 border-t border-white/[0.08]">
+              <div className="space-y-3 pt-2 border-t border-[var(--j-border)]">
                 {/* Subtle Security Active live inactivity indicator */}
                 <div
-                  className="rounded-xl border border-white/[0.08] bg-[#0a1222]/80 px-3.5 py-2.5 space-y-2"
+                  className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-3.5 py-2.5 space-y-2"
                   aria-live="off"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                      <ShieldCheck className="w-4 h-4 text-[#47dca0] shrink-0" />
+                      <ShieldCheck className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#eef3fb]">Security Active</p>
-                        <p className="text-[11px] text-[#7c8ca6] truncate">
+                        <p className="text-xs font-semibold text-[var(--j-text)]">Security Active</p>
+                        <p className="text-[11px] text-[var(--j-text-muted)] truncate">
                           {autoLockMinutes > 0
                             ? 'Time remaining before auto-lock'
                             : 'Vault armed for launch & manual lock'}
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-semibold tabular-nums text-[#8df0c0] shrink-0 whitespace-nowrap">
+                    <span className="font-mono text-xs font-semibold tabular-nums text-[var(--j-accent)] shrink-0 whitespace-nowrap">
                       {autoLockMinutes > 0
                         ? (() => {
                             const totalSec = Math.ceil(remainingLockMs / 1000);
@@ -823,9 +828,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     </span>
                   </div>
                   {autoLockMinutes > 0 && (
-                    <div className="h-[2px] w-full rounded-full bg-white/[0.07] overflow-hidden">
+                    <div className="h-[2px] w-full rounded-full bg-[var(--j-surface)] overflow-hidden">
                       <div
-                        className="h-full w-full origin-left bg-gradient-to-r from-[#47dca0] to-[#8ebeff] transition-transform duration-500 ease-out"
+                        className="h-full w-full origin-left bg-gradient-to-r from-[var(--j-accent)] to-[var(--j-success)] transition-transform duration-500 ease-out"
                         style={{
                           transform: `scaleX(${Math.max(
                             0,
@@ -839,8 +844,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#c9d4e7]">Auto-lock on inactivity</p>
-                    <p className="text-[11px] text-[#7c8ca6]">
+                    <p className="text-xs font-medium text-[var(--j-text-secondary)]">Auto-lock on inactivity</p>
+                    <p className="text-[11px] text-[var(--j-text-muted)]">
                       Re-locks vault automatically after idle time or switching away
                     </p>
                   </div>
@@ -858,7 +863,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       );
                     }}
                     aria-label="Auto-lock on inactivity"
-                    className="min-h-[38px] rounded-lg glass-input px-2.5 text-xs font-medium text-[#eef3fb] focus:outline-none shrink-0 whitespace-nowrap"
+                    className="min-h-[38px] rounded-lg glass-input px-2.5 text-xs font-medium text-[var(--j-text)] focus:outline-none shrink-0 whitespace-nowrap"
                   >
                     <option value={1}>After 1 min</option>
                     <option value={5}>After 5 mins</option>
@@ -870,13 +875,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             )}
 
             {/* Fingerprint & Face ID Enrollment */}
-            <div className="pt-3.5 border-t border-white/[0.08] space-y-3">
+            <div className="pt-3.5 border-t border-[var(--j-border)] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-bold text-[#eef3fb]">
+                  <p className="text-xs font-bold text-[var(--j-text)]">
                     Biometrics (Fingerprint &amp; Face ID)
                   </p>
-                  <p className="text-[11px] text-[#7c8ca6]">
+                  <p className="text-[11px] text-[var(--j-text-muted)]">
                     Hardware WebAuthn credentials bound to this device
                   </p>
                 </div>
@@ -886,8 +891,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     onClick={handleToggleBioAutoPrompt}
                     className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-semibold border transition ${
                       biometrics.autoPrompt
-                        ? 'bg-[#47dca0]/15 border-[#47dca0]/40 text-[#8df0c0]'
-                        : 'bg-[#111c2d] border-[#23344f] text-[#8b9ab0]'
+                        ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                        : 'bg-[var(--j-surface)] border-[var(--j-border)] text-[var(--j-text-muted)]'
                     }`}
                   >
                     {biometrics.autoPrompt ? 'Auto-prompt on' : 'Auto-prompt off'}
@@ -897,15 +902,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Fingerprint Card */}
-                <div className="rounded-xl border border-white/[0.08] bg-[#0a1222]/85 p-3 space-y-2.5">
+                <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Fingerprint className="w-4 h-4 text-[#8df0c0]" />
-                      <span className="text-xs font-bold text-[#eef3fb]">Fingerprint</span>
+                      <Fingerprint className="w-4 h-4 text-[var(--j-accent)]" />
+                      <span className="text-xs font-bold text-[var(--j-text)]">Fingerprint</span>
                     </div>
                     <span
                       className={`text-[11px] font-semibold ${
-                        biometrics.fingerprint ? 'text-[#47dca0]' : 'text-[#7c8ca6]'
+                        biometrics.fingerprint ? 'text-[var(--j-accent)]' : 'text-[var(--j-text-muted)]'
                       }`}
                     >
                       {biometrics.fingerprint ? 'Enrolled' : 'Not set'}
@@ -918,7 +923,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                           type="button"
                           onClick={() => void handleTestBiometric('fingerprint')}
                           disabled={Boolean(bioBusy)}
-                          className="flex-1 min-h-[34px] rounded-lg bg-[#111c2d] border border-[#23344f] px-2.5 text-[11px] font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+                          className="flex-1 min-h-[34px] rounded-lg bg-[var(--j-surface)] border border-[var(--j-border)] px-2.5 text-[11px] font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
                         >
                           {bioBusy === 'fingerprint' ? 'Checking…' : 'Test'}
                         </button>
@@ -926,7 +931,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                           type="button"
                           onClick={() => handleRemoveBiometric('fingerprint')}
                           disabled={Boolean(bioBusy)}
-                          className="min-h-[34px] rounded-lg border border-[#ff7d91]/35 bg-[#ff7d91]/10 px-2.5 text-[11px] font-semibold text-[#ff7d91] hover:bg-[#ff7d91]/20 transition"
+                          className="min-h-[34px] rounded-lg border border-[var(--j-error)]/35 bg-[var(--j-error-soft)] px-2.5 text-[11px] font-semibold text-[var(--j-error)] hover:bg-[var(--j-error-soft)] transition"
                         >
                           Remove
                         </button>
@@ -936,7 +941,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         type="button"
                         onClick={() => void handleEnrollBiometric('fingerprint')}
                         disabled={Boolean(bioBusy)}
-                        className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#47dca0]/15 border border-[#47dca0]/40 px-3 text-xs font-bold text-[#8df0c0] hover:bg-[#47dca0]/25 disabled:opacity-50 transition"
+                        className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] px-3 text-xs font-bold text-[var(--j-accent)] hover:bg-[var(--j-accent-soft)] disabled:opacity-50 transition"
                       >
                         {bioBusy === 'fingerprint' ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -950,15 +955,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 </div>
 
                 {/* Face ID Card */}
-                <div className="rounded-xl border border-white/[0.08] bg-[#0a1222]/85 p-3 space-y-2.5">
+                <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <ScanFace className="w-4 h-4 text-[#8ebeff]" />
-                      <span className="text-xs font-bold text-[#eef3fb]">Face ID</span>
+                      <ScanFace className="w-4 h-4 text-[var(--j-accent)]" />
+                      <span className="text-xs font-bold text-[var(--j-text)]">Face ID</span>
                     </div>
                     <span
                       className={`text-[11px] font-semibold ${
-                        biometrics.faceId ? 'text-[#8ebeff]' : 'text-[#7c8ca6]'
+                        biometrics.faceId ? 'text-[var(--j-accent)]' : 'text-[var(--j-text-muted)]'
                       }`}
                     >
                       {biometrics.faceId ? 'Enrolled' : 'Not set'}
@@ -971,7 +976,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                           type="button"
                           onClick={() => void handleTestBiometric('faceId')}
                           disabled={Boolean(bioBusy)}
-                          className="flex-1 min-h-[34px] rounded-lg bg-[#111c2d] border border-[#23344f] px-2.5 text-[11px] font-semibold text-[#eef3fb] hover:border-[#8ebeff]/45 transition"
+                          className="flex-1 min-h-[34px] rounded-lg bg-[var(--j-surface)] border border-[var(--j-border)] px-2.5 text-[11px] font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
                         >
                           {bioBusy === 'faceId' ? 'Checking…' : 'Test'}
                         </button>
@@ -979,7 +984,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                           type="button"
                           onClick={() => handleRemoveBiometric('faceId')}
                           disabled={Boolean(bioBusy)}
-                          className="min-h-[34px] rounded-lg border border-[#ff7d91]/35 bg-[#ff7d91]/10 px-2.5 text-[11px] font-semibold text-[#ff7d91] hover:bg-[#ff7d91]/20 transition"
+                          className="min-h-[34px] rounded-lg border border-[var(--j-error)]/35 bg-[var(--j-error-soft)] px-2.5 text-[11px] font-semibold text-[var(--j-error)] hover:bg-[var(--j-error-soft)] transition"
                         >
                           Remove
                         </button>
@@ -989,7 +994,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         type="button"
                         onClick={() => void handleEnrollBiometric('faceId')}
                         disabled={Boolean(bioBusy)}
-                        className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#8ebeff]/15 border border-[#8ebeff]/40 px-3 text-xs font-bold text-[#eef3fb] hover:bg-[#8ebeff]/25 disabled:opacity-50 transition"
+                        className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] px-3 text-xs font-bold text-[var(--j-text)] hover:opacity-90 disabled:opacity-50 transition"
                       >
                         {bioBusy === 'faceId' ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1004,7 +1009,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </div>
 
               {bioSupport?.reason && (
-                <p className="text-[11px] text-[#7c8ca6] leading-relaxed">
+                <p className="text-[11px] text-[var(--j-text-muted)] leading-relaxed">
                   {bioSupport.reason}
                 </p>
               )}
@@ -1015,14 +1020,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <button
               type="button"
               onClick={onDownloadBackup}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#111c2d] border border-[#23344f] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-4 py-2 text-sm font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
             >
-              <Download className="w-4 h-4 text-[#8df0c0]" />
+              <Download className="w-4 h-4 text-[var(--j-accent)]" />
               <span>Download full backup</span>
             </button>
 
-            <label className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#111c2d] border border-[#23344f] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 cursor-pointer transition">
-              <Upload className="w-4 h-4 text-[#8ebeff]" />
+            <label className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-4 py-2 text-sm font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] cursor-pointer transition">
+              <Upload className="w-4 h-4 text-[var(--j-accent)]" />
               <span>Restore from backup</span>
               <input
                 type="file"
@@ -1035,9 +1040,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <button
               type="button"
               onClick={handleProtectStorage}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#111c2d] border border-[#23344f] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:border-[#47dca0]/45 transition"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-4 py-2 text-sm font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition"
             >
-              <Lock className="w-4 h-4 text-[#47dca0]" />
+              <Lock className="w-4 h-4 text-[var(--j-accent)]" />
               <span>
                 {storageState.persisted
                   ? 'Local storage protected'
@@ -1049,37 +1054,37 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
 
           {/* Preferences */}
-          <form onSubmit={handleSavePreferences} className="pt-4 border-t border-white/[0.08] space-y-3.5">
-            <h4 className="text-sm font-bold text-[#eef3fb]">Preferences &amp; Default Units</h4>
+          <form onSubmit={handleSavePreferences} className="pt-4 border-t border-[var(--j-border)] space-y-3.5">
+            <h4 className="text-sm font-bold text-[var(--j-text)]">Preferences &amp; Default Units</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#a9b7cc]">Display name</span>
+                <span className="text-xs font-medium text-[var(--j-text-secondary)]">Display name</span>
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Trader"
-                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[#eef3fb] focus:border-[#47dca0] focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[var(--j-text)] focus:border-[var(--j-accent)] focus:outline-none"
                 />
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#a9b7cc]">Default market</span>
+                <span className="text-xs font-medium text-[var(--j-text-secondary)]">Default market</span>
                 <input
                   type="text"
                   value={defaultMarket}
                   onChange={(e) => setDefaultMarket(e.target.value)}
                   placeholder="Forex / Crypto / Metals"
-                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[#eef3fb] focus:border-[#47dca0] focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[var(--j-text)] focus:border-[var(--j-accent)] focus:outline-none"
                 />
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#a9b7cc]">Default P&amp;L unit</span>
+                <span className="text-xs font-medium text-[var(--j-text-secondary)]">Default P&amp;L unit</span>
                 <select
                   value={defaultPnlUnit}
                   onChange={(e) => setDefaultPnlUnit(e.target.value as MetricUnit)}
-                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[#eef3fb] focus:border-[#47dca0] focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[var(--j-text)] focus:border-[var(--j-accent)] focus:outline-none"
                 >
                   <option value="r">R-Multiple (Ratio)</option>
                   <option value="percent">Percentage (%)</option>
@@ -1091,11 +1096,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#a9b7cc]">Default risk unit</span>
+                <span className="text-xs font-medium text-[var(--j-text-secondary)]">Default risk unit</span>
                 <select
                   value={defaultRiskUnit}
                   onChange={(e) => setDefaultRiskUnit(e.target.value as MetricUnit)}
-                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[#eef3fb] focus:border-[#47dca0] focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm text-[var(--j-text)] focus:border-[var(--j-accent)] focus:outline-none"
                 >
                   <option value="r">R-Multiple (Ratio)</option>
                   <option value="percent">Percentage (%)</option>
@@ -1109,8 +1114,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl glass-subcard px-3.5 py-2.5">
               <div>
-                <span className="text-xs font-medium text-[#a9b7cc]">Preferred currency</span>
-                <p className="text-[11px] text-[#7c8ca6]">Default is R (Risk / Reward)</p>
+                <span className="text-xs font-medium text-[var(--j-text-secondary)]">Preferred currency</span>
+                <p className="text-[11px] text-[var(--j-text-muted)]">Default is R (Risk / Reward)</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {['R', '$', '€', '£', '¥', '₦'].map((sym) => (
@@ -1120,8 +1125,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     onClick={() => setCurrencySymbol(sym)}
                     className={`min-h-[32px] min-w-[34px] rounded-lg border px-2.5 text-xs font-bold transition ${
                       currencySymbol.toUpperCase() === sym.toUpperCase()
-                        ? 'bg-[#47dca0]/18 border-[#47dca0]/55 text-[#8df0c0]'
-                        : 'bg-[#080d18]/80 border-white/[0.08] text-[#8b9ab0] hover:text-[#eef3fb]'
+                        ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                        : 'bg-[var(--j-surface)] border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                     }`}
                   >
                     {sym === 'R' ? 'Default (R)' : sym}
@@ -1133,14 +1138,56 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   value={currencySymbol}
                   onChange={(e) => setCurrencySymbol(e.target.value.slice(0, 8))}
                   aria-label="Preferred currency symbol"
-                  className="w-16 min-h-[32px] rounded-lg glass-input px-2 text-center text-xs font-mono text-[#eef3fb]"
+                  className="w-16 min-h-[32px] rounded-lg glass-input px-2 text-center text-xs font-mono text-[var(--j-text)]"
                 />
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-[var(--j-border)] space-y-3">
+              <div>
+                <h5 className="text-xs font-bold text-[var(--j-text)]">Daily Risk Guardrails</h5>
+                <p className="text-[11px] text-[var(--j-text-muted)]">
+                  Show warnings on Overview and Log Trade before overtrading. Leave blank or 0 to disable.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-[var(--j-text-secondary)]">
+                    Max daily loss (R)
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="0.5"
+                    value={dailyMaxLossR}
+                    onChange={(e) => setDailyMaxLossR(e.target.value)}
+                    placeholder="e.g. 2"
+                    className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm font-mono tabular-nums text-[var(--j-text)] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-[var(--j-text-secondary)]">
+                    Max trades per day
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={dailyMaxTrades}
+                    onChange={(e) => setDailyMaxTrades(e.target.value)}
+                    placeholder="e.g. 3"
+                    className="w-full min-h-[44px] rounded-xl glass-input px-3 py-2 text-sm font-mono tabular-nums text-[var(--j-text)] focus:outline-none"
+                  />
+                </label>
               </div>
             </div>
 
             <button
               type="submit"
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#47dca0] px-5 py-2 text-sm font-bold text-[#051612] hover:bg-[#62e4b0] transition"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-accent)] px-5 py-2 text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 transition"
             >
               <Save className="w-4 h-4" />
               <span>Save preferences</span>
@@ -1148,16 +1195,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </form>
 
           {/* Danger Zone */}
-          <div className="pt-4 border-t border-white/[0.08] space-y-2">
+          <div className="pt-4 border-t border-[var(--j-border)] space-y-2">
             <button
               type="button"
               onClick={() => setClearStep(1)}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#ff7d91]/35 bg-[#ff7d91]/10 px-4 py-2 text-sm font-semibold text-[#ff7d91] hover:bg-[#ff7d91]/20 transition"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--j-error)]/35 bg-[var(--j-error-soft)] px-4 py-2 text-sm font-semibold text-[var(--j-error)] hover:bg-[var(--j-error-soft)] transition"
             >
               <Trash2 className="w-4 h-4" />
               <span>Clear all journal data</span>
             </button>
-            <p className="text-[11px] text-[#7c8ca6]">
+            <p className="text-[11px] text-[var(--j-text-muted)]">
               Clearing data is permanent. Download a JSON backup first if you need to keep your history.
             </p>
           </div>
@@ -1167,15 +1214,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       {/* App Version & Developer Attribution */}
       <article className="rounded-2xl liquid-glass px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <p className="text-sm font-bold text-[#eef3fb]">MSL Trading Journal</p>
-          <p className="text-xs text-[#8b9ab0]">
+          <p className="text-sm font-bold text-[var(--j-text)]">MSL Trading Journal</p>
+          <p className="text-xs text-[var(--j-text-muted)]">
             Private, local-first &amp; cloud-synced workspace · Read the market. Respect the plan.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums shrink-0">
-          <span className="font-semibold text-[#8df0c0]">Version 11</span>
-          <span aria-hidden="true" className="text-[#56647c]">·</span>
-          <span className="font-semibold text-[#eef3fb]">Developed by ANDROID</span>
+          <span className="font-semibold text-[var(--j-accent)]">Version 11</span>
+          <span aria-hidden="true" className="text-[var(--j-text-muted)]">·</span>
+          <span className="font-semibold text-[var(--j-text)]">Developed by ANDROID</span>
         </div>
       </article>
 

@@ -205,19 +205,19 @@ export const JournalModal: React.FC<JournalModalProps> = ({
             className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl glass-modal p-5 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.08]">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--j-border)]">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#47dca0]/15 border border-[#47dca0]/35 flex items-center justify-center text-[#8df0c0] shrink-0">
+                <div className="h-10 w-10 rounded-xl bg-[var(--j-accent-soft)] border border-[var(--j-accent-border)] flex items-center justify-center text-[var(--j-accent)] shrink-0">
                   <BookMarked className="w-5 h-5" />
                 </div>
                 <div>
                   <h2
                     id="journal-modal-title"
-                    className="font-display text-lg font-extrabold text-[#eef3fb]"
+                    className="font-display text-lg font-extrabold text-[var(--j-text)]"
                   >
                     {journal ? 'Edit trading journal' : 'Create trading journal'}
                   </h2>
-                  <p className="text-xs text-[#8b9ab0]">
+                  <p className="text-xs text-[var(--j-text-muted)]">
                     Separate R-multiple logs, prop firm challenges, and funded accounts cleanly.
                   </p>
                 </div>
@@ -227,7 +227,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 onClick={onClose}
                 disabled={saving}
                 aria-label="Close journal modal"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#8b9ab0] hover:bg-white/[0.08] hover:text-[#eef3fb] transition"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[var(--j-text-muted)] hover:bg-[var(--j-elevated)] hover:text-[var(--j-text)] transition"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -238,10 +238,10 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="journal-name-input"
-                  className="flex items-center justify-between text-xs font-semibold text-[#c5d1e4]"
+                  className="flex items-center justify-between text-xs font-semibold text-[var(--j-text-secondary)]"
                 >
                   <span>Journal name / label *</span>
-                  <span className="font-mono text-[11px] font-normal text-[#7f8fa8] tabular-nums">
+                  <span className="font-mono text-[11px] font-normal text-[var(--j-text-muted)] tabular-nums">
                     {name.trim().length}/{VALIDATION_LIMITS.journalNameMaxLength}
                   </span>
                 </label>
@@ -256,22 +256,22 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
                   }}
                   placeholder="e.g. Main Trading Journal, FTMO $100k Challenge, Personal $50"
-                  className={`w-full min-h-[44px] rounded-xl glass-input px-3.5 py-2.5 text-sm text-[#eef3fb] placeholder:text-[#66768f] focus:outline-none ${
-                    errors.name ? 'border-[#ff7d91]/70' : ''
+                  className={`w-full min-h-[44px] rounded-xl glass-input px-3.5 py-2.5 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none ${
+                    errors.name ? 'border-[var(--j-error)]/70' : ''
                   }`}
                 />
                 {errors.name && (
-                  <p className="text-xs font-medium text-[#ff7d91]">{errors.name}</p>
+                  <p className="text-xs font-medium text-[var(--j-error)]">{errors.name}</p>
                 )}
               </div>
 
               {/* Currency / Mode Selection (Default = R) */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#c5d1e4]">
+                  <span className="text-xs font-semibold text-[var(--j-text-secondary)]">
                     Currency / measurement *
                   </span>
-                  <span className="text-[11px] text-[#7c8ca6]">
+                  <span className="text-[11px] text-[var(--j-text-muted)]">
                     {isR ? 'Default: R (Risk/Reward)' : `Account currency: ${currency}`}
                   </span>
                 </div>
@@ -285,8 +285,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         onClick={() => handleSelectCurrency(sym)}
                         className={`min-h-[34px] rounded-lg px-3 text-xs font-mono font-bold border transition ${
                           selected
-                            ? 'bg-[#47dca0]/20 border-[#47dca0]/55 text-[#8df0c0]'
-                            : 'bg-white/[0.04] border-white/[0.09] text-[#8b9ab0] hover:text-[#eef3fb]'
+                            ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                            : 'bg-white/[0.04] border-white/[0.09] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                         }`}
                       >
                         {sym === 'R' ? 'Default (R)' : sym}
@@ -298,11 +298,11 @@ export const JournalModal: React.FC<JournalModalProps> = ({
 
               {/* Starting Balance (Only for non-R monetary currencies) */}
               {isR ? (
-                <div className="rounded-xl glass-subcard border border-[#47dca0]/25 px-3.5 py-3 space-y-1">
-                  <p className="text-xs font-semibold text-[#8df0c0]">
+                <div className="rounded-xl glass-subcard border border-[var(--j-accent)]/25 px-3.5 py-3 space-y-1">
+                  <p className="text-xs font-semibold text-[var(--j-accent)]">
                     No starting balance required (R-multiple mode)
                   </p>
-                  <p className="text-[11px] text-[#8b9ab0] leading-relaxed">
+                  <p className="text-[11px] text-[var(--j-text-muted)] leading-relaxed">
                     Performance is measured cleanly in Risk/Reward (R) multiples with no account balance needed. Switch currency above if this is a funded or monetary account.
                   </p>
                 </div>
@@ -310,14 +310,14 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 <div className="space-y-2">
                   <label
                     htmlFor="journal-balance-input"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#c5d1e4]"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--j-text-secondary)]"
                   >
-                    <Wallet className="w-3.5 h-3.5 text-[#8df0c0]" />
+                    <Wallet className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                     <span>Starting balance / challenge size *</span>
                   </label>
 
                   <div className="relative">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[#8df0c0]">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[var(--j-accent)]">
                       {currency}
                     </span>
                     <input
@@ -335,8 +335,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         }
                       }}
                       placeholder="10000"
-                      className={`w-full min-h-[46px] rounded-xl glass-input pl-9 pr-4 py-2.5 font-mono text-base font-bold tabular-nums text-[#eef3fb] placeholder:text-[#66768f] focus:outline-none ${
-                        errors.startingBalance ? 'border-[#ff7d91]/70' : ''
+                      className={`w-full min-h-[46px] rounded-xl glass-input pl-9 pr-4 py-2.5 font-mono text-base font-bold tabular-nums text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none ${
+                        errors.startingBalance ? 'border-[var(--j-error)]/70' : ''
                       }`}
                     />
                   </div>
@@ -356,8 +356,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           }}
                           className={`min-h-[32px] rounded-lg px-2.5 py-1 font-mono text-xs font-semibold tabular-nums border transition ${
                             active
-                              ? 'bg-[#47dca0]/18 border-[#47dca0]/50 text-[#8df0c0]'
-                              : 'bg-white/[0.04] border-white/[0.09] text-[#9aa8be] hover:text-[#eef3fb] hover:border-white/20'
+                              ? 'bg-[var(--j-accent)]/18 border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                              : 'bg-white/[0.04] border-white/[0.09] text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:border-[var(--j-border-strong)]'
                           }`}
                         >
                           {currency}
@@ -368,9 +368,9 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                   </div>
 
                   {errors.startingBalance ? (
-                    <p className="text-xs font-medium text-[#ff7d91]">{errors.startingBalance}</p>
+                    <p className="text-xs font-medium text-[var(--j-error)]">{errors.startingBalance}</p>
                   ) : (
-                    <p className="text-[11px] text-[#7c8ca6]">
+                    <p className="text-[11px] text-[var(--j-text-muted)]">
                       Supports small accounts from {currency}10 up to {currency}1B challenge allocations.
                     </p>
                   )}
@@ -382,9 +382,9 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="journal-target-input"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#c5d1e4]"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--j-text-secondary)]"
                   >
-                    <Target className="w-3.5 h-3.5 text-[#8ebeff]" />
+                    <Target className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                     <span>
                       {isR
                         ? 'R profit target (optional)'
@@ -392,7 +392,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     </span>
                   </label>
                   {targetPctPreview && (
-                    <span className="font-mono text-[11px] font-semibold text-[#8df0c0] tabular-nums">
+                    <span className="font-mono text-[11px] font-semibold text-[var(--j-accent)] tabular-nums">
                       Target equity: {currency}
                       {(numericStart + numericTarget).toLocaleString()} (+{targetPctPreview}%)
                     </span>
@@ -400,7 +400,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 </div>
 
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[#8ebeff]">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-bold text-[var(--j-accent)]">
                     {isR ? '+R' : currency}
                   </span>
                   <input
@@ -416,8 +416,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                       if (errors.target) setErrors((prev) => ({ ...prev, target: undefined }));
                     }}
                     placeholder={isR ? 'e.g. 20 (for +20R target)' : 'e.g. 10000 profit target'}
-                    className={`w-full min-h-[44px] rounded-xl glass-input pl-10 pr-4 py-2 font-mono text-sm font-bold tabular-nums text-[#eef3fb] placeholder:font-sans placeholder:font-normal placeholder:text-[#66768f] focus:outline-none ${
-                      errors.target ? 'border-[#ff7d91]/70' : ''
+                    className={`w-full min-h-[44px] rounded-xl glass-input pl-10 pr-4 py-2 font-mono text-sm font-bold tabular-nums text-[var(--j-text)] placeholder:font-sans placeholder:font-normal placeholder:text-[var(--j-text-muted)] focus:outline-none ${
+                      errors.target ? 'border-[var(--j-error)]/70' : ''
                     }`}
                   />
                 </div>
@@ -433,8 +433,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           onClick={() => setTargetInput(String(rVal))}
                           className={`min-h-[30px] rounded-lg px-2.5 py-0.5 font-mono text-xs font-semibold border transition ${
                             active
-                              ? 'bg-[#8ebeff]/18 border-[#8ebeff]/50 text-[#c7dfff]'
-                              : 'bg-white/[0.04] border-white/[0.09] text-[#9aa8be] hover:text-[#eef3fb]'
+                              ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                              : 'bg-white/[0.04] border-white/[0.09] text-[var(--j-text-secondary)] hover:text-[var(--j-text)]'
                           }`}
                         >
                           +{rVal}R
@@ -453,8 +453,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           onClick={() => setTargetInput(String(computed))}
                           className={`min-h-[30px] rounded-lg px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums border transition ${
                             active
-                              ? 'bg-[#8ebeff]/18 border-[#8ebeff]/50 text-[#c7dfff]'
-                              : 'bg-white/[0.04] border-white/[0.09] text-[#9aa8be] hover:text-[#eef3fb]'
+                              ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                              : 'bg-white/[0.04] border-white/[0.09] text-[var(--j-text-secondary)] hover:text-[var(--j-text)]'
                           }`}
                         >
                           +{pct}% ({currency}
@@ -467,7 +467,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setTargetInput('')}
-                      className="min-h-[30px] rounded-lg px-2.5 py-0.5 text-xs font-medium bg-white/[0.04] border border-white/[0.08] text-[#8b9ab0] hover:text-[#eef3fb] transition"
+                      className="min-h-[30px] rounded-lg px-2.5 py-0.5 text-xs font-medium bg-white/[0.04] border border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-text)] transition"
                     >
                       Clear
                     </button>
@@ -475,7 +475,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 </div>
 
                 {errors.target && (
-                  <p className="text-xs font-medium text-[#ff7d91]">{errors.target}</p>
+                  <p className="text-xs font-medium text-[var(--j-error)]">{errors.target}</p>
                 )}
               </div>
 
@@ -483,9 +483,9 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="journal-propfirm-input"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-[#c5d1e4]"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-[var(--j-text-secondary)]"
                 >
-                  <Building2 className="w-3.5 h-3.5 text-[#8ebeff]" />
+                  <Building2 className="w-3.5 h-3.5 text-[var(--j-accent)]" />
                   <span>Prop firm / account provider (optional)</span>
                 </label>
                 <input
@@ -498,7 +498,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     if (errors.propFirm) setErrors((prev) => ({ ...prev, propFirm: undefined }));
                   }}
                   placeholder="e.g. FTMO, Apex Trader Funding, Personal Broker"
-                  className="w-full min-h-[44px] rounded-xl glass-input px-3.5 py-2 text-sm text-[#eef3fb] placeholder:text-[#66768f] focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl glass-input px-3.5 py-2 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {PROP_FIRM_SUGGESTIONS.map((firm) => (
@@ -509,8 +509,8 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                       className={`min-h-[28px] rounded-lg px-2.5 py-0.5 text-[11px] font-medium border transition ${
                         (firm === 'Personal' && !propFirm.trim()) ||
                         propFirm.trim().toLowerCase() === firm.toLowerCase()
-                          ? 'bg-[#8ebeff]/15 border-[#8ebeff]/45 text-[#c7dfff]'
-                          : 'bg-white/[0.04] border-white/[0.08] text-[#8b9ab0] hover:text-[#eef3fb]'
+                          ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                          : 'bg-white/[0.04] border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                       }`}
                     >
                       {firm}
@@ -518,7 +518,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                   ))}
                 </div>
                 {errors.propFirm && (
-                  <p className="text-xs font-medium text-[#ff7d91]">{errors.propFirm}</p>
+                  <p className="text-xs font-medium text-[var(--j-error)]">{errors.propFirm}</p>
                 )}
               </div>
 
@@ -526,10 +526,10 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="journal-description-input"
-                  className="flex items-center justify-between text-xs font-semibold text-[#c5d1e4]"
+                  className="flex items-center justify-between text-xs font-semibold text-[var(--j-text-secondary)]"
                 >
                   <span>Description or rules note (optional)</span>
-                  <span className="font-mono text-[11px] font-normal text-[#7f8fa8] tabular-nums">
+                  <span className="font-mono text-[11px] font-normal text-[var(--j-text-muted)] tabular-nums">
                     {description.trim().length}/{VALIDATION_LIMITS.journalDescriptionMaxLength}
                   </span>
                 </label>
@@ -545,26 +545,26 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     }
                   }}
                   placeholder="Optional goal, drawdown rule, or session focus for this account..."
-                  className="w-full rounded-xl glass-input px-3.5 py-2.5 text-sm text-[#eef3fb] placeholder:text-[#66768f] focus:outline-none resize-none"
+                  className="w-full rounded-xl glass-input px-3.5 py-2.5 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none resize-none"
                 />
                 {errors.description && (
-                  <p className="text-xs font-medium text-[#ff7d91]">{errors.description}</p>
+                  <p className="text-xs font-medium text-[var(--j-error)]">{errors.description}</p>
                 )}
               </div>
 
-              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-white/[0.08]">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-[var(--j-border)]">
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={saving}
-                  className="min-h-[44px] rounded-xl border border-white/[0.12] bg-white/[0.06] px-4 py-2 text-sm font-semibold text-[#eef3fb] hover:bg-white/[0.1] disabled:opacity-50 transition"
+                  className="min-h-[44px] rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-4 py-2 text-sm font-semibold text-[var(--j-text)] hover:bg-[var(--j-elevated)] disabled:opacity-50 transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#47dca0] px-5 py-2 text-sm font-bold text-[#051612] hover:bg-[#62e4b0] disabled:opacity-50 transition"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--j-accent)] px-5 py-2 text-sm font-bold text-[var(--j-accent-fg)] hover:opacity-90 disabled:opacity-50 transition"
                 >
                   {saving ? (
                     <>

@@ -880,3 +880,114 @@ export function calculateJournalSummary(
   };
 }
 
+export interface DailyGuardrailStatus {
+  todayIso: string;
+  todayTradesCount: number;
+  todayNetR: number;
+  maxLossR: number;
+  maxTrades: number;
+  lossLimitHit: boolean;
+  lossLimitNear: boolean;
+  tradeLimitHit: boolean;
+  tradeLimitNear: boolean;
+  hasAnyWarning: boolean;
+}
+
+export function calculateDailyGuardrailStatus(
+  trades: Trade[],
+  settings?: JournalSettings,
+  dateIso: string = isoDate()
+): DailyGuardrailStatus {
+  const maxLossR = Math.max(0, Number(settings?.dailyMaxLossR || 0));
+  const maxTrades = Math.max(0, Math.round(Number(settings?.dailyMaxTrades || 0)));
+
+  const todayExecuted = trades.filter(
+    (t) => t.date && t.date.slice(0, 10) === dateIso && t.result !== 'Missed'
+  );
+  const todayTradesCount = todayExecuted.length;
+  const todayNetR =
+    Math.round(
+      todayExecuted.reduce((acc, t) => {
+        if ((t.pnlUnit || 'r') !== 'r') return acc;
+        return acc + Number(t.r || 0);
+      }, 0) * 100
+    ) / 100;
+
+  const lossLimitHit = maxLossR > 0 && todayNetR <= -maxLossR;
+  const lossLimitNear = maxLossR > 0 && !lossLimitHit && todayNetR <= -maxLossR * 0.7;
+  const tradeLimitHit = maxTrades > 0 && todayTradesCount >= maxTrades;
+  const tradeLimitNear =
+    maxTrades > 0 && !tradeLimitHit && todayTradesCount === Math.max(1, maxTrades - 1);
+
+  return {
+    todayIso: dateIso,
+    todayTradesCount,
+    todayNetR,
+    maxLossR,
+    maxTrades,
+    lossLimitHit,
+    lossLimitNear,
+    tradeLimitHit,
+    tradeLimitNear,
+    hasAnyWarning: lossLimitHit || lossLimitNear || tradeLimitHit || tradeLimitNear,
+  };
+}
+
+export interface ChecklistAdherenceSummary {
+  scoredTradesCount: number;
+  averagePct: number;
+  highAdherenceCount: number;
+  highAdherenceWinRate: number | null;
+  lowAdherenceCount: number;
+  lowAdherenceWinRate: number | null;
+}
+
+export function calculateChecklistAdherenceSummary(trades: Trade[]): ChecklistAdherenceSummary {
+  const scored = trades.filter(
+    (t) =>
+      t.result !== 'Missed' &&
+      typeof t.checklistTotal === 'number' &&
+      t.checklistTotal > 0 &&
+      typeof t.checklistScore === 'number'
+  );
+
+  if (scored.length === 0) {
+    return {
+      scoredTradesCount: 0,
+      averagePct: 0,
+      highAdherenceCount: 0,
+      highAdherenceWinRate: null,
+      lowAdherenceCount: 0,
+      lowAdherenceWinRate: null,
+    };
+  }
+
+  let totalPct = 0;
+  const high: Trade[] = [];
+  const low: Trade[] = [];
+
+  for (const t of scored) {
+    const ratio = Math.min(1, Math.max(0, (t.checklistScore || 0) / (t.checklistTotal || 1)));
+    totalPct += ratio * 100;
+    if (ratio >= 0.8) high.push(t);
+    else low.push(t);
+  }
+
+  const winRate = (list: Trade[]): number | null => {
+    const decisive = list.filter((t) => t.result === 'Win' || t.result === 'Loss');
+    if (decisive.length === 0) return null;
+    const wins = decisive.filter((t) => t.result === 'Win').length;
+    return Math.round((wins / decisive.length) * 100);
+  };
+
+  return {
+    scoredTradesCount: scored.length,
+    averagePct: Math.round(totalPct / scored.length),
+    highAdherenceCount: high.length,
+    highAdherenceWinRate: winRate(high),
+    lowAdherenceCount: low.length,
+    lowAdherenceWinRate: winRate(low),
+  };
+}
+
+
