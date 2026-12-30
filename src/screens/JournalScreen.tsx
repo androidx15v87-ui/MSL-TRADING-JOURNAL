@@ -10,6 +10,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { NoxReveal } from '../components/MotionPrimitives';
 import {
   calculateStats,
   formatDate,
@@ -347,6 +348,7 @@ export const JournalScreen: React.FC<JournalScreenProps> = React.memo(({
       </div>
 
       {/* Filters & Search */}
+      <NoxReveal delay={0.04}>
       <div className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 space-y-3">
         <div className="flex flex-col lg:flex-row gap-3">
           <div className="relative flex-1">
@@ -538,8 +540,10 @@ export const JournalScreen: React.FC<JournalScreenProps> = React.memo(({
           </div>
         </div>
       </div>
+      </NoxReveal>
 
       {/* Empty State or Ledger */}
+      <NoxReveal delay={0.08}>
       {filteredTrades.length === 0 ? (
         <div className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] px-6 py-14 text-center space-y-3">
           <h3 className="font-display text-lg font-bold text-[var(--j-text)]">No trades found</h3>
@@ -707,6 +711,7 @@ export const JournalScreen: React.FC<JournalScreenProps> = React.memo(({
           </div>
         </>
       )}
+      </NoxReveal>
     </div>
   );
 });

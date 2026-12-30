@@ -1,8 +1,9 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   Globe,
@@ -18,7 +19,9 @@ import {
   ThumbsUp,
   Volume2,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { MarkdownRenderer } from '../MarkdownRenderer';
+import { NoxIcon } from '../NoxIcon';
 import { JARVIS_MODE_MAP } from '../../lib/aiWorkspace';
 import type {
   AIAppActionResult,
@@ -104,10 +107,16 @@ export const JarvisMessageItem = memo<JarvisMessageItemProps>(
     const isLoadingSpeechForThis = activeSpeechMsgId === msg.id && voiceState === 'loading';
     const isSpeakingThis = activeSpeechMsgId === msg.id && voiceState === 'speaking';
     const modeLabel = msg.mode ? JARVIS_MODE_MAP[msg.mode]?.shortName : null;
+    const [sourcesOpen, setSourcesOpen] = useState(false);
 
     if (isUser) {
       return (
-        <div className="perf-row flex flex-col items-end gap-1.5 group">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="perf-row flex flex-col items-end gap-1.5 group"
+        >
           <div className="max-w-[90%] sm:max-w-[76%] rounded-2xl bg-[var(--j-surface)] border border-[var(--j-border)] px-4 py-3 text-[var(--j-text)]">
             {validAttachments.length > 0 && (
               <div className="mb-2.5 flex flex-wrap gap-2">
@@ -146,7 +155,7 @@ export const JarvisMessageItem = memo<JarvisMessageItemProps>(
                   }}
                   autoFocus
                   placeholder="Edit your message…"
-                  className="w-full rounded-xl bg-[var(--j-bg)] border border-[var(--j-border-strong)] px-3 py-2.5 text-sm text-[var(--j-text)] leading-relaxed resize-y focus:outline-none focus:border-[var(--j-accent)]"
+                  className="w-full rounded-xl bg-[var(--j-bg)] border border-[var(--j-border-strong)] px-3 py-2.5 text-sm text-[var(--j-text)] leading-relaxed resize-y outline-none focus:outline-none focus-visible:outline-none focus:border-[var(--j-accent)]"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -237,13 +246,18 @@ export const JarvisMessageItem = memo<JarvisMessageItemProps>(
               </button>
             </div>
           )}
-        </div>
+        </motion.div>
       );
     }
 
     // Editorial borderless assistant output on the primary canvas
     return (
-      <div className="perf-row flex justify-start">
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="perf-row flex justify-start"
+      >
         <div
           className={`w-full rounded-2xl transition-colors ${
             msg.error
@@ -253,8 +267,9 @@ export const JarvisMessageItem = memo<JarvisMessageItemProps>(
         >
           <div className="flex items-center justify-between gap-3 pb-2 mb-2 border-b border-[var(--j-border)]">
             <div className="flex items-center gap-2 min-w-0">
+              <NoxIcon className="w-4 h-4" />
               <span className="font-display text-[12px] font-bold tracking-[0.14em] uppercase text-[var(--j-text)]">
-                J.A.R.V.I.S.
+                N.O.X
               </span>
               {modeLabel && (
                 <span className="text-[11px] text-[var(--j-text-muted)] truncate">
@@ -304,25 +319,50 @@ export const JarvisMessageItem = memo<JarvisMessageItemProps>(
               )}
 
               {!isStreamingThis && displaySources && displaySources.length > 0 && (
-                <div className="mt-3.5 pt-3 border-t border-[var(--j-border)] space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--j-text-muted)]">
-                    <Globe className="w-3 h-3 text-[var(--j-accent)] shrink-0" />
-                    <span>Verified Sources</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {displaySources.map((src) => (
-                      <a
-                        key={src.uri}
-                        href={src.uri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--j-surface)] border border-[var(--j-border)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition max-w-[240px]"
+                <div className="mt-3.5 pt-2.5 border-t border-[var(--j-border)]">
+                  <button
+                    type="button"
+                    onClick={() => setSourcesOpen((v) => !v)}
+                    aria-expanded={sourcesOpen}
+                    className="w-full min-h-[32px] flex items-center justify-between gap-2 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--j-text-muted)] hover:text-[var(--j-text)] transition"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Globe className="w-3 h-3 text-[var(--j-accent)] shrink-0" />
+                      <span>Verified Sources · {displaySources.length}</span>
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        sourcesOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {sourcesOpen && (
+                      <motion.div
+                        key="sources-panel"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
                       >
-                        <span className="truncate">{src.title}</span>
-                        <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
-                      </a>
-                    ))}
-                  </div>
+                        <div className="pt-2 flex flex-wrap gap-2">
+                          {displaySources.map((src) => (
+                            <a
+                              key={src.uri}
+                              href={src.uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--j-surface)] border border-[var(--j-border)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition max-w-[240px]"
+                            >
+                              <span className="truncate">{src.title}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                            </a>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
 
@@ -464,7 +504,7 @@ export const JarvisMessageItem = memo<JarvisMessageItemProps>(
             </div>
           )}
         </div>
-      </div>
+      </motion.div>
     );
   }
 );

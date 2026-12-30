@@ -5,6 +5,7 @@ import {
   Brain,
   CandlestickChart,
   Check,
+  ChevronDown,
   Code2,
   Compass,
   FolderKanban,
@@ -19,6 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { JARVIS_MODES, JARVIS_MODE_MAP, getTierLabel } from '../../lib/aiWorkspace';
 import { generateId } from '../../lib/calculations';
 import type {
@@ -59,23 +61,34 @@ export const JarvisExploreView: React.FC<{
   onActivateMode: (mode: AIModeId) => void;
   onLaunchStarter: (mode: AIModeId, prompt: string) => void;
 }> = ({ activeMode, onActivateMode, onLaunchStarter }) => {
+  const [expandedMode, setExpandedMode] = useState<AIModeId | null>(activeMode);
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      <header className="space-y-1.5">
+      <motion.header
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="space-y-1.5"
+      >
         <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--j-text)]">
           Intelligence Modes
         </h2>
         <p className="text-sm text-[var(--j-text-secondary)] max-w-2xl leading-relaxed">
-          Select a specialized reasoning profile to shape how J.A.R.V.I.S. analyzes evidence, verifies sources, and formats output.
+          Select a specialized reasoning profile to shape how N.O.X analyzes evidence, verifies sources, and formats output.
         </p>
-      </header>
+      </motion.header>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {JARVIS_MODES.map((mode) => {
+        {JARVIS_MODES.map((mode, idx) => {
           const isActive = activeMode === mode.id;
+          const isExpanded = expandedMode === mode.id;
           return (
-            <div
+            <motion.div
               key={mode.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
               className={`flex flex-col rounded-2xl border p-4 sm:p-5 transition ${
                 isActive
                   ? 'bg-[var(--j-surface)] border-[var(--j-accent-border)]'
@@ -108,20 +121,49 @@ export const JarvisExploreView: React.FC<{
                 </p>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-[var(--j-border)] space-y-1.5">
-                {mode.starters.map((s) => (
-                  <button
-                    key={s.title}
-                    type="button"
-                    onClick={() => onLaunchStarter(mode.id, s.prompt)}
-                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-elevated)]/60 transition"
-                  >
-                    <span className="truncate">{s.title}</span>
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                  </button>
-                ))}
+              <div className="mt-4 pt-2 border-t border-[var(--j-border)]">
+                <button
+                  type="button"
+                  onClick={() => setExpandedMode((cur) => (cur === mode.id ? null : mode.id))}
+                  aria-expanded={isExpanded}
+                  className="w-full min-h-[32px] flex items-center justify-between gap-2 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--j-text-muted)] hover:text-[var(--j-text)] transition"
+                >
+                  <span>Prompt ideas · {mode.starters.length}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      isExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {isExpanded && (
+                    <motion.div
+                      key="mode-starters"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pt-1.5 space-y-1">
+                        {mode.starters.map((s) => (
+                          <button
+                            key={s.title}
+                            type="button"
+                            onClick={() => onLaunchStarter(mode.id, s.prompt)}
+                            className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-elevated)]/60 transition"
+                          >
+                            <span className="truncate">{s.title}</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>
@@ -475,7 +517,7 @@ export const JarvisMemoryView: React.FC<{
             type="text"
             value={newContent}
             onChange={(e) => setNewContent(e.target.value)}
-            placeholder="Add a rule, preference, or goal for J.A.R.V.I.S.…"
+            placeholder="Add a rule, preference, or goal for N.O.X…"
             className="flex-1 rounded-xl bg-[var(--j-surface)] border border-[var(--j-border)] px-3 py-2 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none focus:border-[var(--j-accent)]"
           />
           <button
@@ -614,7 +656,7 @@ export const JarvisSettingsView: React.FC<{
           Assistant Settings
         </h2>
         <p className="text-sm text-[var(--j-text-secondary)]">
-          Tune J.A.R.V.I.S. appearance, reasoning depth, and response structure.
+          Tune N.O.X appearance, reasoning depth, and response structure.
         </p>
       </header>
 

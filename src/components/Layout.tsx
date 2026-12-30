@@ -3,7 +3,6 @@ import {
   BarChart3,
   BookMarked,
   BookOpen,
-  Bot,
   CalendarDays,
   Check,
   ChevronDown,
@@ -26,10 +25,12 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { NOX_SPRING } from './MotionPrimitives';
 import { useFirebase } from '../context/FirebaseContext';
 import { prewarmAIConnection } from '../lib/aiClient';
 import { formatMetric, isRCurrency, type JournalSummary } from '../lib/calculations';
 import type { PageId, TradingJournal } from '../types/journal';
+import { NoxIcon } from './NoxIcon';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LayoutProps {
@@ -63,7 +64,7 @@ const NAV_ITEMS: {
   { id: 'models', label: 'Models & fields', shortLabel: 'Models', icon: Layers },
   { id: 'analytics', label: 'Analytics', shortLabel: 'Analytics', icon: BarChart3 },
   { id: 'playbook', label: 'Playbook', shortLabel: 'Playbook', icon: BookOpen },
-  { id: 'ai', label: 'J.A.R.V.I.S.', shortLabel: 'JARVIS', icon: Bot },
+  { id: 'ai', label: 'N.O.X', shortLabel: 'N.O.X', icon: NoxIcon },
   { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
 ];
 
@@ -167,14 +168,21 @@ export const Layout: React.FC<LayoutProps> = ({
                   onClick={() => handleSelectPage(item.id)}
                   onMouseEnter={item.id === 'ai' ? prewarmAIConnection : undefined}
                   onFocus={item.id === 'ai' ? prewarmAIConnection : undefined}
-                  className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                  className={`relative min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[var(--j-accent)]/18 text-[var(--j-accent)] border border-[var(--j-accent-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                      : 'text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-white/[0.05] border border-transparent'
+                      ? 'text-[var(--j-accent)]'
+                      : 'text-[var(--j-text-secondary)] hover:text-[var(--j-text)]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{item.shortLabel}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="nav-active-desktop"
+                      transition={NOX_SPRING}
+                      className="absolute inset-0 rounded-xl bg-[var(--j-accent)]/18 border border-[var(--j-accent-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                    />
+                  )}
+                  <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" />
+                  <span className="relative z-10">{item.shortLabel}</span>
                 </button>
               );
             })}
@@ -444,14 +452,21 @@ export const Layout: React.FC<LayoutProps> = ({
                 type="button"
                 onClick={() => handleSelectPage(item.id)}
                 onMouseEnter={item.id === 'ai' ? prewarmAIConnection : undefined}
-                className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                className={`relative min-h-[34px] inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[var(--j-accent)]/18 text-[var(--j-accent)] border border-[var(--j-accent-border)]'
-                    : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)] hover:bg-white/[0.05] border border-transparent'
+                    ? 'text-[var(--j-accent)]'
+                    : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{item.shortLabel}</span>
+                {active && (
+                  <motion.span
+                    layoutId="nav-active-tablet"
+                    transition={NOX_SPRING}
+                    className="absolute inset-0 rounded-lg bg-[var(--j-accent)]/18 border border-[var(--j-accent-border)]"
+                  />
+                )}
+                <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" />
+                <span className="relative z-10">{item.shortLabel}</span>
               </button>
             );
           })}
@@ -479,10 +494,17 @@ export const Layout: React.FC<LayoutProps> = ({
                 type="button"
                 onClick={() => handleSelectPage(tabId)}
                 onTouchStart={tabId === 'ai' ? prewarmAIConnection : undefined}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition ${
+                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active ? 'text-[var(--j-accent)]' : 'text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
                 }`}
               >
+                {active && (
+                  <motion.span
+                    layoutId="nav-active-mobile"
+                    transition={NOX_SPRING}
+                    className="absolute top-0 h-[2px] w-8 rounded-full bg-[var(--j-accent)]"
+                  />
+                )}
                 <Icon className="w-5 h-5" />
                 <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
                   {item.shortLabel}

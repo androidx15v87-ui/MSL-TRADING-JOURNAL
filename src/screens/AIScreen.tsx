@@ -3,27 +3,28 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  Brain,
+  AudioWaveform,
+  Calculator,
   Check,
   ChevronDown,
-  Compass,
-  FolderKanban,
   Globe,
   ImagePlus,
   Loader2,
   Menu,
-  MessageSquare,
   MessageSquarePlus,
   Mic,
   Plus,
   RotateCcw,
-  Settings,
   Square,
   WifiOff,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { NoxIcon } from '../components/NoxIcon';
+import { PositionSizer } from '../components/PositionSizer';
 import { JarvisMessageItem } from '../components/jarvis/JarvisMessageItem';
 import { JarvisSidebar } from '../components/jarvis/JarvisSidebar';
+import { NoxVoiceWarRoom, type WarRoomPhase } from '../components/jarvis/NoxVoiceWarRoom';
 import {
   JarvisExploreView,
   JarvisMemoryView,
@@ -57,7 +58,11 @@ import {
   saveAIProjects,
   saveAISettings,
 } from '../lib/aiWorkspace';
-import { generateId } from '../lib/calculations';
+import {
+  calculateDailyGuardrailStatus,
+  calculateJournalSummary,
+  generateId,
+} from '../lib/calculations';
 import { compressImageFile } from '../lib/db';
 import type {
   AIAppAction,
@@ -119,18 +124,6 @@ function createEmptyConversation(mode: AIModeId = 'general', projectId?: string)
     projectId,
   };
 }
-
-const MOBILE_TABS: Array<{
-  id: AISectionId;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'chat', label: 'Chat', icon: MessageSquare },
-  { id: 'explore', label: 'Explore', icon: Compass },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'memory', label: 'Memory', icon: Brain },
-  { id: 'settings', label: 'Settings', icon: Settings },
-];
 
 export const AIScreen: React.FC<AIScreenProps> = memo(
   ({
@@ -245,6 +238,39 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const toolsMenuRef = useRef<HTMLDivElement | null>(null);
     const modeMenuRef = useRef<HTMLDivElement | null>(null);
+    const sizerRef = useRef<HTMLDivElement | null>(null);
+    const [sizerOpen, setSizerOpen] = useState(false);
+    const [startersOpen, setStartersOpen] = useState<boolean>(() => {
+      try {
+        const raw = localStorage.getItem('nox_starters_expanded_v1');
+        return raw === null ? true : raw === '1';
+      } catch {
+        return true;
+      }
+    });
+    const [followUpsOpen, setFollowUpsOpen] = useState(true);
+    const [warRoomOpen, setWarRoomOpen] = useState(false);
+    const [warRoomMuted, setWarRoomMuted] = useState(false);
+    const [warRoomHandsFree, setWarRoomHandsFree] = useState(false);
+    const [warRoomLastUserText, setWarRoomLastUserText] = useState('');
+    const [warRoomLastAssistantText, setWarRoomLastAssistantText] = useState('');
+    const [warRoomLastActions, setWarRoomLastActions] = useState<AIAppActionResult[]>([]);
+    const [warRoomError, setWarRoomError] = useState<string | null>(null);
+
+    const warRoomOpenRef = useRef(warRoomOpen);
+    warRoomOpenRef.current = warRoomOpen;
+    const warRoomMutedRef = useRef(warRoomMuted);
+    warRoomMutedRef.current = warRoomMuted;
+    const warRoomHandsFreeRef = useRef(warRoomHandsFree);
+    warRoomHandsFreeRef.current = warRoomHandsFree;
+    const handleSendRef = useRef<((overrideText?: string, overrideMode?: AIModeId) => Promise<void>) | null>(null);
+    const toggleFieldRef = useRef<((field: string) => void) | null>(null);
+    const handsFreeTimerRef = useRef<number | null>(null);
+    const warRoomVoiceSessionRef = useRef<number | null>(null);
+    const warRoomSpokenBufferRef = useRef('');
+    const warRoomFirstClauseRef = useRef(true);
+    const prevVoiceActiveRef = useRef(false);
+
     const executeActionsRef = useRef(onExecuteAIActions);
     executeActionsRef.current = onExecuteAIActions;
     const syncSettingsRef = useRef(onSyncSettings);
@@ -258,9 +284,24 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
     const syncDeleteConvRef = useRef(onSyncDeleteConversation);
     syncDeleteConvRef.current = onSyncDeleteConversation;
 
-    const handleVoiceFinalText = useCallback((_fieldKey: string, transcript: string) => {
+    const clearHandsFreeTimer = useCallback(() => {
+      if (handsFreeTimerRef.current !== null) {
+        window.clearTimeout(handsFreeTimerRef.current);
+        handsFreeTimerRef.current = null;
+      }
+    }, []);
+
+    const handleVoiceFinalText = useCallback((fieldKey: string, transcript: string) => {
       const clean = transcript.trim();
       if (!clean) return;
+      if (fieldKey === 'war-room') {
+        setWarRoomError(null);
+        setWarRoomLastUserText(clean);
+        setWarRoomLastAssistantText('');
+        setWarRoomLastActions([]);
+        void handleSendRef.current?.(clean);
+        return;
+      }
       setInput((prev) => {
         if (!prev.trim()) return clean;
         const needsSpace = !/\s$/.test(prev);
@@ -269,6 +310,9 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
     }, []);
 
     const handleVoiceError = useCallback((msg: string) => {
+      if (warRoomOpenRef.current) {
+        setWarRoomError(msg);
+      }
       setAttachErrorRetryable(false);
       setAttachError(msg);
     }, []);
@@ -291,6 +335,7 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
       onError: handleVoiceError,
     });
     activeFieldRef.current = activeField;
+    toggleFieldRef.current = toggleField;
 
     const activeConversation = useMemo(
       () => conversations.find((c) => c.id === activeId) || conversations[0],
@@ -392,32 +437,61 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
     useEffect(() => {
       const engine = new StreamingVoiceEngine(({ loading, speaking }) => {
         if (speaking) {
+          prevVoiceActiveRef.current = true;
           setVoiceState('speaking');
         } else if (loading) {
+          prevVoiceActiveRef.current = true;
           setVoiceState('loading');
         } else {
+          const wasActive = prevVoiceActiveRef.current;
+          prevVoiceActiveRef.current = false;
           setVoiceState('idle');
           setActiveSpeechMsgId(null);
+          if (
+            wasActive &&
+            warRoomOpenRef.current &&
+            warRoomHandsFreeRef.current &&
+            !isStreamingRef.current &&
+            !activeFieldRef.current
+          ) {
+            clearHandsFreeTimer();
+            handsFreeTimerRef.current = window.setTimeout(() => {
+              handsFreeTimerRef.current = null;
+              if (
+                warRoomOpenRef.current &&
+                warRoomHandsFreeRef.current &&
+                !isStreamingRef.current &&
+                !activeFieldRef.current
+              ) {
+                toggleFieldRef.current?.('war-room');
+              }
+            }, 350);
+          }
         }
       });
       engine.setSpeechRate(loadVoiceRate());
       voiceEngineRef.current = engine;
       return () => {
+        clearHandsFreeTimer();
         engine.dispose();
         voiceEngineRef.current = null;
       };
-    }, []);
+    }, [clearHandsFreeTimer]);
 
     const stopVoicePlayback = useCallback(() => {
+      clearHandsFreeTimer();
+      prevVoiceActiveRef.current = false;
+      warRoomVoiceSessionRef.current = null;
+      warRoomSpokenBufferRef.current = '';
       voiceEngineRef.current?.stop();
       setVoiceState('idle');
       setActiveSpeechMsgId(null);
-    }, []);
+    }, [clearHandsFreeTimer]);
 
     useEffect(() => {
       if (!isActive) return;
       prewarmAIConnection();
-      const timer = window.setInterval(prewarmAIConnection, 45000);
+      const timer = window.setInterval(prewarmAIConnection, 18000);
       return () => window.clearInterval(timer);
     }, [isActive]);
 
@@ -458,6 +532,7 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
       const onKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
           if (toolsMenuOpen) setToolsMenuOpen(false);
+          else if (sizerOpen) setSizerOpen(false);
           else if (modeMenuOpen) setModeMenuOpen(false);
           else if (lightboxImage) setLightboxImage(null);
           else if (mobileDrawerOpen) setMobileDrawerOpen(false);
@@ -468,11 +543,11 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
         document.body.style.overflow = prevOverflow;
         window.removeEventListener('keydown', onKeyDown);
       };
-    }, [isActive, toolsMenuOpen, modeMenuOpen, lightboxImage, mobileDrawerOpen]);
+    }, [isActive, toolsMenuOpen, sizerOpen, modeMenuOpen, lightboxImage, mobileDrawerOpen]);
 
     // Close floating menus on outside click
     useEffect(() => {
-      if (!toolsMenuOpen && !modeMenuOpen) return;
+      if (!toolsMenuOpen && !modeMenuOpen && !sizerOpen) return;
       const onDown = (e: MouseEvent) => {
         if (toolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
           setToolsMenuOpen(false);
@@ -480,10 +555,46 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
         if (modeMenuOpen && modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node)) {
           setModeMenuOpen(false);
         }
+        if (sizerOpen && sizerRef.current && !sizerRef.current.contains(e.target as Node)) {
+          setSizerOpen(false);
+        }
       };
       document.addEventListener('mousedown', onDown);
       return () => document.removeEventListener('mousedown', onDown);
-    }, [toolsMenuOpen, modeMenuOpen]);
+    }, [toolsMenuOpen, modeMenuOpen, sizerOpen]);
+
+    const sizerContext = useMemo(() => {
+      const activeJournal =
+        (journalState.journals || []).find((j) => j.id === journalState.activeJournalId) ||
+        journalState.journals?.[0] ||
+        null;
+      const summary = activeJournal
+        ? calculateJournalSummary(activeJournal, journalState.trades, journalState.settings)
+        : null;
+      const initialBalance =
+        summary && summary.hasStartingBalance
+          ? summary.currentEquity > 0
+            ? summary.currentEquity
+            : activeJournal?.startingBalance
+          : undefined;
+      const currency =
+        activeJournal?.currency && activeJournal.currency.toUpperCase() !== 'R'
+          ? activeJournal.currency
+          : journalState.settings?.currency || '$';
+      const dailyGuardrail = calculateDailyGuardrailStatus(
+        journalState.trades,
+        journalState.settings
+      );
+      return { initialBalance, currency, dailyGuardrail };
+    }, [journalState]);
+
+    useEffect(() => {
+      try {
+        localStorage.setItem('nox_starters_expanded_v1', startersOpen ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+    }, [startersOpen]);
 
     // Auto-expanding multiline composer
     useEffect(() => {
@@ -757,14 +868,25 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
         streamSourcesRef.current = [];
         setLiveStream({ convId, msgId: assistantMsgId, text: '', actions: [], sources: [] });
 
+        clearHandsFreeTimer();
+        warRoomSpokenBufferRef.current = '';
+        warRoomFirstClauseRef.current = true;
+        warRoomVoiceSessionRef.current = null;
+        if (warRoomOpenRef.current) {
+          setWarRoomError(null);
+          setWarRoomLastAssistantText('');
+          setWarRoomLastActions([]);
+          if (latestPrompt) setWarRoomLastUserText(latestPrompt);
+          if (!warRoomMutedRef.current && voiceEngineRef.current) {
+            warRoomVoiceSessionRef.current = voiceEngineRef.current.beginSession();
+            setActiveSpeechMsgId(assistantMsgId);
+          }
+        }
+
         const controller = new AbortController();
         abortRef.current = controller;
 
-        let flushTimerId: number | null = null;
-        let lastFlushAt = 0;
-
         const doFlush = () => {
-          lastFlushAt = performance.now();
           setLiveStream({
             convId,
             msgId: assistantMsgId,
@@ -775,30 +897,14 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
         };
 
         const scheduleRafFlush = () => {
-          if (rafIdRef.current !== null || flushTimerId !== null) return;
-          const elapsed = performance.now() - lastFlushAt;
-          const delay = elapsed >= 32 ? 0 : Math.max(16, 32 - elapsed);
-          if (delay === 0) {
-            rafIdRef.current = window.requestAnimationFrame(() => {
-              rafIdRef.current = null;
-              doFlush();
-            });
-          } else {
-            flushTimerId = window.setTimeout(() => {
-              flushTimerId = null;
-              rafIdRef.current = window.requestAnimationFrame(() => {
-                rafIdRef.current = null;
-                doFlush();
-              });
-            }, delay);
-          }
+          if (rafIdRef.current !== null) return;
+          rafIdRef.current = window.requestAnimationFrame(() => {
+            rafIdRef.current = null;
+            doFlush();
+          });
         };
 
         const cancelRaf = () => {
-          if (flushTimerId !== null) {
-            window.clearTimeout(flushTimerId);
-            flushTimerId = null;
-          }
           if (rafIdRef.current !== null) {
             window.cancelAnimationFrame(rafIdRef.current);
             rafIdRef.current = null;
@@ -830,6 +936,9 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
               const results = await executeActionsRef.current(actions);
               if (results.length > 0) {
                 streamActionsRef.current = [...streamActionsRef.current, ...results];
+                if (warRoomOpenRef.current) {
+                  setWarRoomLastActions([...streamActionsRef.current]);
+                }
                 scheduleRafFlush();
               }
             },
@@ -849,6 +958,29 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
               if (streamStatusRef.current !== null) {
                 streamStatusRef.current = null;
                 setStreamStatus(null);
+              }
+              if (warRoomOpenRef.current) {
+                setWarRoomLastAssistantText(streamTextRef.current);
+                if (
+                  !warRoomMutedRef.current &&
+                  voiceEngineRef.current &&
+                  warRoomVoiceSessionRef.current !== null
+                ) {
+                  warRoomSpokenBufferRef.current += delta;
+                  const { clauses, remainder } = extractSpeakableClauses(
+                    warRoomSpokenBufferRef.current,
+                    warRoomFirstClauseRef.current,
+                    false
+                  );
+                  if (clauses.length > 0) {
+                    warRoomFirstClauseRef.current = false;
+                    warRoomSpokenBufferRef.current = remainder;
+                    const session = warRoomVoiceSessionRef.current;
+                    for (const clause of clauses) {
+                      voiceEngineRef.current.enqueueClause(clause, session);
+                    }
+                  }
+                }
               }
               if (wasEmpty) {
                 cancelRaf();
@@ -872,8 +1004,56 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
             streamActionsRef.current,
             streamSourcesRef.current
           );
+          if (warRoomOpenRef.current) {
+            setWarRoomLastAssistantText(committedText);
+            if (streamActionsRef.current.length > 0) {
+              setWarRoomLastActions([...streamActionsRef.current]);
+            }
+            let queuedSpeech = false;
+            if (
+              !warRoomMutedRef.current &&
+              voiceEngineRef.current &&
+              warRoomVoiceSessionRef.current !== null
+            ) {
+              const tail = warRoomSpokenBufferRef.current.trim();
+              if (tail) {
+                const { clauses } = extractSpeakableClauses(
+                  tail,
+                  warRoomFirstClauseRef.current,
+                  true
+                );
+                const session = warRoomVoiceSessionRef.current;
+                for (const clause of clauses) {
+                  voiceEngineRef.current.enqueueClause(clause, session);
+                  queuedSpeech = true;
+                }
+              }
+              warRoomSpokenBufferRef.current = '';
+            }
+            if (
+              warRoomHandsFreeRef.current &&
+              !queuedSpeech &&
+              !prevVoiceActiveRef.current &&
+              !activeFieldRef.current
+            ) {
+              clearHandsFreeTimer();
+              handsFreeTimerRef.current = window.setTimeout(() => {
+                handsFreeTimerRef.current = null;
+                if (
+                  warRoomOpenRef.current &&
+                  warRoomHandsFreeRef.current &&
+                  !isStreamingRef.current &&
+                  !activeFieldRef.current
+                ) {
+                  toggleFieldRef.current?.('war-room');
+                }
+              }, 350);
+            }
+          }
         } catch (err) {
           cancelRaf();
+          warRoomVoiceSessionRef.current = null;
+          warRoomSpokenBufferRef.current = '';
           const isAborted = (err as Error)?.name === 'AbortError' || controller.signal.aborted;
           if (isAborted) {
             const partial = streamTextRef.current.trim();
@@ -896,9 +1076,10 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
             );
             setAttachErrorRetryable(true);
             setAttachError(err.message);
+            if (warRoomOpenRef.current) setWarRoomError(err.message);
           } else {
             const partial = streamTextRef.current.trim();
-            const msg = err instanceof Error ? err.message : 'Unable to reach J.A.R.V.I.S.';
+            const msg = err instanceof Error ? err.message : 'Unable to reach N.O.X.';
             commitFinalStreamMessage(
               convId,
               assistantMsgId,
@@ -907,6 +1088,7 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
               streamSourcesRef.current,
               { error: true, interrupted: Boolean(partial) }
             );
+            if (warRoomOpenRef.current) setWarRoomError(msg);
           }
         } finally {
           cancelRaf();
@@ -918,6 +1100,7 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
         }
       },
       [
+        clearHandsFreeTimer,
         commitFinalStreamMessage,
         modelTier,
         resolveJournalSnapshot,
@@ -937,7 +1120,7 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
 
         if (!isOnline) {
           setAttachErrorRetryable(false);
-          setAttachError('J.A.R.V.I.S. requires an internet connection. Your journal works offline.');
+          setAttachError('N.O.X requires an internet connection. Your journal works offline.');
           return;
         }
 
@@ -1008,6 +1191,69 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
         stopVoicePlayback,
       ]
     );
+    handleSendRef.current = handleSend;
+
+    const handleOpenWarRoom = useCallback(() => {
+      prewarmAIConnection();
+      setWarRoomError(null);
+      setWarRoomLastUserText('');
+      setWarRoomLastAssistantText('');
+      setWarRoomLastActions([]);
+      setWarRoomOpen(true);
+    }, []);
+
+    const handleCloseWarRoom = useCallback(() => {
+      clearHandsFreeTimer();
+      setWarRoomOpen(false);
+      if (activeFieldRef.current === 'war-room') {
+        cancelVoice();
+      }
+      stopVoicePlayback();
+    }, [cancelVoice, clearHandsFreeTimer, stopVoicePlayback]);
+
+    const handleWarRoomToggleMic = useCallback(() => {
+      clearHandsFreeTimer();
+      setWarRoomError(null);
+      if (voiceState !== 'idle') {
+        stopVoicePlayback();
+      }
+      void toggleField('war-room');
+    }, [clearHandsFreeTimer, stopVoicePlayback, toggleField, voiceState]);
+
+    const handleWarRoomStop = useCallback(() => {
+      clearHandsFreeTimer();
+      if (isStreamingRef.current) handleStop();
+      stopVoicePlayback();
+    }, [clearHandsFreeTimer, handleStop, stopVoicePlayback]);
+
+    const handleWarRoomToggleMute = useCallback(() => {
+      setWarRoomMuted((prev) => {
+        const next = !prev;
+        if (next) stopVoicePlayback();
+        return next;
+      });
+    }, [stopVoicePlayback]);
+
+    const handleWarRoomQuickCommand = useCallback(
+      (prompt: string) => {
+        clearHandsFreeTimer();
+        setWarRoomError(null);
+        setWarRoomLastUserText(prompt);
+        setWarRoomLastAssistantText('');
+        setWarRoomLastActions([]);
+        void handleSend(prompt);
+      },
+      [clearHandsFreeTimer, handleSend]
+    );
+
+    const warRoomPhase: WarRoomPhase = useMemo(() => {
+      if (isTranscribing) return 'transcribing';
+      if (isListening && activeField === 'war-room') return 'listening';
+      if (voiceState === 'speaking') return 'speaking';
+      if (isStreaming) return 'thinking';
+      if (voiceState === 'loading') return 'speaking';
+      return 'idle';
+    }, [activeField, isListening, isStreaming, isTranscribing, voiceState]);
 
     const handleRetryMessage = useCallback(
       async (targetMsgId: string) => {
@@ -1138,7 +1384,7 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
     const handleShare = useCallback(async (msgId: string, text: string) => {
       try {
         if (typeof navigator !== 'undefined' && navigator.share) {
-          await navigator.share({ title: 'J.A.R.V.I.S. Analysis', text });
+          await navigator.share({ title: 'N.O.X Analysis', text });
         } else {
           await navigator.clipboard.writeText(text);
         }
@@ -1287,8 +1533,9 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                   onClick={() => setModeMenuOpen((v) => !v)}
                   className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl px-2 sm:px-2.5 hover:bg-[var(--j-surface)] transition max-w-full"
                 >
-                  <span className="font-display text-sm font-bold tracking-[0.12em] uppercase text-[var(--j-text)] whitespace-nowrap">
-                    J.A.R.V.I.S.
+                  <NoxIcon className="w-5 h-5" />
+                  <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[var(--j-text)] whitespace-nowrap">
+                    N.O.X
                   </span>
                   <span className="hidden sm:inline text-xs text-[var(--j-text-muted)] truncate">
                     · {currentModeDef.shortName}
@@ -1296,33 +1543,41 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                   <ChevronDown className="w-3.5 h-3.5 text-[var(--j-text-muted)] shrink-0" />
                 </button>
 
-                {modeMenuOpen && (
-                  <div className="absolute top-full left-0 mt-1.5 w-64 rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-elevated)] p-1.5 shadow-2xl z-40 space-y-0.5">
-                    {JARVIS_MODES.map((m) => {
-                      const active = activeMode === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => handleActivateMode(m.id)}
-                          className={`w-full rounded-xl px-3 py-2 text-left transition ${
-                            active
-                              ? 'bg-[var(--j-accent-soft)] text-[var(--j-text)]'
-                              : 'text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold">{m.name}</span>
-                            {active && <Check className="w-3.5 h-3.5 text-[var(--j-accent)]" />}
-                          </div>
-                          <p className="text-[11px] text-[var(--j-text-muted)] truncate">
-                            {m.tagline}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <AnimatePresence>
+                  {modeMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute top-full left-0 mt-1.5 w-64 rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-elevated)] p-1.5 shadow-2xl z-40 space-y-0.5 origin-top-left"
+                    >
+                      {JARVIS_MODES.map((m) => {
+                        const active = activeMode === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => handleActivateMode(m.id)}
+                            className={`w-full rounded-xl px-3 py-2 text-left transition ${
+                              active
+                                ? 'bg-[var(--j-accent-soft)] text-[var(--j-text)]'
+                                : 'text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-surface)]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold">{m.name}</span>
+                              {active && <Check className="w-3.5 h-3.5 text-[var(--j-accent)]" />}
+                            </div>
+                            <p className="text-[11px] text-[var(--j-text-muted)] truncate">
+                              {m.tagline}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
@@ -1337,6 +1592,17 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                   {activeProject.name}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleOpenWarRoom}
+                aria-label="Open N.O.X Live Voice War Room"
+                title="Live Voice War Room"
+                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-[var(--j-accent-soft)] border border-[var(--j-accent)]/35 px-3 text-xs font-semibold text-[var(--j-accent)] hover:bg-[var(--j-accent)]/20 transition"
+              >
+                <AudioWaveform className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Live</span>
+              </button>
 
               <button
                 type="button"
@@ -1449,10 +1715,29 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
               >
                 <div className="max-w-3xl mx-auto w-full space-y-6">
                   {messages.length === 0 ? (
-                    <div className="py-10 sm:py-16 flex flex-col items-center text-center space-y-6">
-                      <div className="space-y-2 max-w-lg">
+                    <motion.div
+                      key={`empty-${activeMode}`}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="py-10 sm:py-16 flex flex-col items-center text-center space-y-6"
+                    >
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <NoxIcon className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl shadow-xl" variant="full" />
+                      </motion.div>
+
+                      <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.26, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+                        className="space-y-2 max-w-lg"
+                      >
                         <p className="font-display text-[11px] font-bold tracking-[0.22em] uppercase text-[var(--j-accent)]">
-                          {currentModeDef.name}
+                          N.O.X · {currentModeDef.name}
                         </p>
                         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--j-text)] [text-wrap:balance]">
                           How can I assist your analysis?
@@ -1460,24 +1745,73 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                         <p className="text-xs sm:text-sm text-[var(--j-text-secondary)] leading-relaxed">
                           {currentModeDef.description}
                         </p>
-                      </div>
+                      </motion.div>
 
-                      <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
-                        {currentModeDef.starters.map((s) => (
-                          <button
-                            key={s.title}
-                            type="button"
-                            onClick={() => void handleSend(s.prompt)}
-                            className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 hover:border-[var(--j-accent-border)] transition text-left space-y-1"
-                          >
-                            <p className="text-xs font-semibold text-[var(--j-text)]">{s.title}</p>
-                            <p className="text-xs text-[var(--j-text-muted)] line-clamp-2 leading-relaxed">
-                              {s.prompt}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                      {/* Collapsible Suggestion Accordion */}
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.26, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-full rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)]/70 overflow-hidden text-left"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setStartersOpen((v) => !v)}
+                          aria-expanded={startersOpen}
+                          className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--j-surface)]/70 transition"
+                        >
+                          <span className="text-xs font-semibold tracking-wide text-[var(--j-text-secondary)]">
+                            Suggested prompts{' '}
+                            <span className="text-[var(--j-text-muted)] font-normal tabular-nums">
+                              · {currentModeDef.starters.length}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-[var(--j-text-muted)] transition-transform duration-200 ${
+                              startersOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        <AnimatePresence initial={false}>
+                          {startersOpen && (
+                            <motion.div
+                              key="starters-panel"
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                              className="overflow-hidden"
+                            >
+                              <div className="px-3 pb-3 pt-1 border-t border-[var(--j-border)] grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {currentModeDef.starters.map((s, idx) => (
+                                  <motion.button
+                                    key={s.title}
+                                    type="button"
+                                    initial={{ opacity: 0, y: 6 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{
+                                      duration: 0.2,
+                                      delay: idx * 0.04,
+                                      ease: [0.22, 1, 0.36, 1],
+                                    }}
+                                    onClick={() => void handleSend(s.prompt)}
+                                    className="rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-3.5 hover:border-[var(--j-accent-border)] hover:bg-[var(--j-surface)] transition text-left space-y-1"
+                                  >
+                                    <p className="text-xs font-semibold text-[var(--j-text)]">
+                                      {s.title}
+                                    </p>
+                                    <p className="text-xs text-[var(--j-text-muted)] line-clamp-2 leading-relaxed">
+                                      {s.prompt}
+                                    </p>
+                                  </motion.button>
+                                ))}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    </motion.div>
                   ) : (
                     <>
                       {messages.map((msg) => {
@@ -1521,18 +1855,61 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                       })}
 
                       {followUpChips.length > 0 && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {followUpChips.map((chip) => (
-                            <button
-                              key={chip}
-                              type="button"
-                              onClick={() => void handleSend(chip)}
-                              className="min-h-[34px] rounded-xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] px-3 text-xs font-medium text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition text-left"
-                            >
-                              {chip}
-                            </button>
-                          ))}
-                        </div>
+                        <motion.div
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                          className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)]/60 overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setFollowUpsOpen((v) => !v)}
+                            aria-expanded={followUpsOpen}
+                            className="w-full min-h-[38px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--j-surface)]/60 transition"
+                          >
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--j-text-muted)]">
+                              Suggested follow-ups · {followUpChips.length}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-[var(--j-text-muted)] transition-transform duration-200 ${
+                                followUpsOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          <AnimatePresence initial={false}>
+                            {followUpsOpen && (
+                              <motion.div
+                                key="followups-panel"
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                className="overflow-hidden"
+                              >
+                                <div className="px-3 pb-3 pt-1.5 border-t border-[var(--j-border)] flex flex-wrap gap-2">
+                                  {followUpChips.map((chip, idx) => (
+                                    <motion.button
+                                      key={chip}
+                                      type="button"
+                                      initial={{ opacity: 0, y: 4 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      transition={{
+                                        duration: 0.18,
+                                        delay: idx * 0.035,
+                                        ease: [0.22, 1, 0.36, 1],
+                                      }}
+                                      onClick={() => void handleSend(chip)}
+                                      className="min-h-[34px] rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-3 text-xs font-medium text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition text-left"
+                                    >
+                                      {chip}
+                                    </motion.button>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </motion.div>
                       )}
                     </>
                   )}
@@ -1540,17 +1917,24 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
               </main>
 
               {/* Floating Composer Area */}
-              <div className="relative shrink-0 px-3 sm:px-5 pt-1.5 pb-2 bg-[var(--j-bg)]">
-                {showScrollToBottom && messages.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={scrollToBottomSmooth}
-                    aria-label="Scroll to latest message"
-                    className="absolute -top-10 left-1/2 -translate-x-1/2 h-8 w-8 rounded-full border border-[var(--j-border-strong)] bg-[var(--j-elevated)] text-[var(--j-text)] flex items-center justify-center shadow-lg"
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                )}
+              <div className="relative shrink-0 px-3 sm:px-5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-[var(--j-bg)]">
+                <AnimatePresence>
+                  {showScrollToBottom && messages.length > 0 && (
+                    <motion.button
+                      key="scroll-bottom"
+                      type="button"
+                      initial={{ opacity: 0, y: 8, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.9 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      onClick={scrollToBottomSmooth}
+                      aria-label="Scroll to latest message"
+                      className="absolute -top-10 left-1/2 -translate-x-1/2 h-8 w-8 rounded-full border border-[var(--j-border-strong)] bg-[var(--j-elevated)] text-[var(--j-text)] flex items-center justify-center shadow-lg"
+                    >
+                      <ArrowDown className="w-4 h-4" />
+                    </motion.button>
+                  )}
+                </AnimatePresence>
 
                 <div className="max-w-3xl mx-auto w-full space-y-2">
                   <input
@@ -1664,8 +2048,35 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                     </div>
                   )}
 
+                  {/* Floating Risk & Lot-Size Calculator Sheet */}
+                  <AnimatePresence>
+                    {sizerOpen && (
+                      <motion.div
+                        key="sizer-sheet"
+                        ref={sizerRef}
+                        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-elevated)] p-3.5 shadow-2xl max-h-[65dvh] overflow-y-auto origin-bottom"
+                      >
+                        <PositionSizer
+                          title="Risk & lot-size calculator"
+                          initialBalance={sizerContext.initialBalance}
+                          currency={sizerContext.currency}
+                          dailyGuardrail={sizerContext.dailyGuardrail}
+                          onClose={() => setSizerOpen(false)}
+                          onSendToNox={(prompt) => {
+                            setSizerOpen(false);
+                            void handleSend(prompt);
+                          }}
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
                   {/* Composer Surface */}
-                  <div className="rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3 py-2 focus-within:border-[var(--j-accent-border)] transition">
+                  <div className="rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3 py-2 transition">
                     {attachments.length > 0 && (
                       <div className="flex flex-wrap gap-2 pb-2 mb-2 border-b border-[var(--j-border)]">
                         {attachments.map((att) => (
@@ -1715,9 +2126,9 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                           void handleSend();
                         }
                       }}
-                      placeholder={`Ask J.A.R.V.I.S. (${currentModeDef.shortName})…`}
-                      aria-label="Message J.A.R.V.I.S."
-                      className="w-full min-h-[24px] max-h-[136px] bg-transparent px-1 py-0.5 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none resize-none leading-6 overflow-y-auto"
+                      placeholder={`Ask N.O.X (${currentModeDef.shortName})…`}
+                      aria-label="Message N.O.X"
+                      className="w-full min-h-[24px] max-h-[136px] border-0 bg-transparent px-1 py-0.5 text-sm text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] shadow-none outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0 resize-none leading-6 overflow-y-auto"
                     />
 
                     <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -1732,47 +2143,66 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                             <Plus className={`w-4 h-4 transition-transform ${toolsMenuOpen ? 'rotate-45' : ''}`} />
                           </button>
 
-                          {toolsMenuOpen && (
-                            <div className="absolute bottom-full left-0 mb-2 w-56 rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-elevated)] p-1.5 shadow-2xl z-30 space-y-0.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setToolsMenuOpen(false);
-                                  imageInputRef.current?.click();
-                                }}
-                                disabled={addingImage || isStreaming}
-                                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
+                          <AnimatePresence>
+                            {toolsMenuOpen && (
+                              <motion.div
+                                initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: 6, scale: 0.97 }}
+                                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                                className="absolute bottom-full left-0 mb-2 w-56 rounded-2xl border border-[var(--j-border-strong)] bg-[var(--j-elevated)] p-1.5 shadow-2xl z-30 space-y-0.5 origin-bottom-left"
                               >
-                                <ImagePlus className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
-                                <span>Attach chart or image</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setToolsMenuOpen(false);
-                                  audioClipInputRef.current?.click();
-                                }}
-                                disabled={isTranscribing || isStreaming}
-                                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
-                              >
-                                <Mic className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
-                                <span>Upload audio clip</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSyncContext((v) => !v);
-                                  setToolsMenuOpen(false);
-                                }}
-                                className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
-                              >
-                                <span>Journal snapshot</span>
-                                <span className="text-[11px] font-semibold text-[var(--j-accent)]">
-                                  {syncContext ? 'On' : 'Off'}
-                                </span>
-                              </button>
-                            </div>
-                          )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setToolsMenuOpen(false);
+                                    imageInputRef.current?.click();
+                                  }}
+                                  disabled={addingImage || isStreaming}
+                                  className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
+                                >
+                                  <ImagePlus className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
+                                  <span>Attach chart or image</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setToolsMenuOpen(false);
+                                    audioClipInputRef.current?.click();
+                                  }}
+                                  disabled={isTranscribing || isStreaming}
+                                  className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
+                                >
+                                  <Mic className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
+                                  <span>Upload audio clip</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setToolsMenuOpen(false);
+                                    setSizerOpen(true);
+                                  }}
+                                  className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
+                                >
+                                  <Calculator className="w-4 h-4 text-[var(--j-accent)] shrink-0" />
+                                  <span>Risk &amp; lot-size calculator</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSyncContext((v) => !v);
+                                    setToolsMenuOpen(false);
+                                  }}
+                                  className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[var(--j-text)] hover:bg-[var(--j-surface)] transition text-left"
+                                >
+                                  <span>Journal snapshot</span>
+                                  <span className="text-[11px] font-semibold text-[var(--j-accent)]">
+                                    {syncContext ? 'On' : 'Off'}
+                                  </span>
+                                </button>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
 
                         <button
@@ -1804,6 +2234,22 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                         >
                           <Globe className="w-3.5 h-3.5" />
                           <span className="hidden sm:inline">Search</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSizerOpen((v) => !v)}
+                          aria-label="Toggle risk and lot-size calculator"
+                          aria-expanded={sizerOpen}
+                          title="Risk & lot-size calculator"
+                          className={`h-8 inline-flex items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition whitespace-nowrap ${
+                            sizerOpen
+                              ? 'text-[var(--j-accent)] bg-[var(--j-accent-soft)]'
+                              : 'text-[var(--j-text-secondary)] hover:text-[var(--j-text)] hover:bg-[var(--j-elevated)]'
+                          }`}
+                        >
+                          <Calculator className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Size</span>
                         </button>
                       </div>
 
@@ -1853,37 +2299,40 @@ export const AIScreen: React.FC<AIScreenProps> = memo(
                   </div>
 
                   <p className="text-center text-[10px] text-[var(--j-text-muted)]">
-                    J.A.R.V.I.S. provides analytical decision support. Verify critical figures and risk parameters.
+                    N.O.X provides analytical decision support. Verify critical figures and risk parameters.
                   </p>
                 </div>
               </div>
             </>
           )}
-
-          {/* Compact Mobile Bottom Navigation Bar */}
-          <nav
-            aria-label="Mobile workspace navigation"
-            className="lg:hidden shrink-0 grid grid-cols-5 border-t border-[var(--j-border)] bg-[var(--j-bg-secondary)] pb-safe"
-          >
-            {MOBILE_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = section === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSection(tab.id)}
-                  className={`min-h-[52px] flex flex-col items-center justify-center gap-0.5 transition ${
-                    active ? 'text-[var(--j-accent)]' : 'text-[var(--j-text-muted)]'
-                  }`}
-                >
-                  <Icon className="w-[18px] h-[18px]" />
-                  <span className="text-[10px] font-medium tracking-tight">{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
         </div>
+
+        {/* N.O.X Live Voice War Room */}
+        <NoxVoiceWarRoom
+          open={warRoomOpen}
+          onClose={handleCloseWarRoom}
+          isOnline={isOnline}
+          modeLabel={currentModeDef.name}
+          phase={warRoomPhase}
+          audioBands={audioBands}
+          elapsedSeconds={elapsedSeconds}
+          interimText={activeField === 'war-room' ? interimText : ''}
+          lastUserText={warRoomLastUserText}
+          lastAssistantText={warRoomLastAssistantText}
+          lastActions={warRoomLastActions}
+          streamStatus={streamStatus}
+          errorText={warRoomError}
+          micBlocked={micBlockedField === 'war-room'}
+          muted={warRoomMuted}
+          handsFree={warRoomHandsFree}
+          onToggleMute={handleWarRoomToggleMute}
+          onToggleHandsFree={() => setWarRoomHandsFree((v) => !v)}
+          onToggleMic={handleWarRoomToggleMic}
+          onStopSpeakingOrStream={handleWarRoomStop}
+          onUploadAudioClip={(file) => void transcribeAudioFile('war-room', file)}
+          onDismissMicFallback={dismissMicFallback}
+          onQuickCommand={handleWarRoomQuickCommand}
+        />
 
         {/* Image Lightbox */}
         {lightboxImage && (

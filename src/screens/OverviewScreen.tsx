@@ -3,11 +3,12 @@ import {
   AlertTriangle,
   ArrowUpRight,
   BookMarked,
-  Bot,
   Copy,
   Plus,
   RefreshCw,
 } from 'lucide-react';
+import { NoxIcon } from '../components/NoxIcon';
+import { NoxReveal } from '../components/MotionPrimitives';
 import {
   Bar,
   BarChart,
@@ -343,8 +344,8 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = React.memo(
               onClick={() => onNavigate('ai')}
               className="flex-1 sm:flex-initial min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--j-border-strong)] bg-[var(--j-surface)] px-4 text-sm font-semibold text-[var(--j-text)] hover:border-[var(--j-accent-border)] transition whitespace-nowrap"
             >
-              <Bot className="w-4 h-4 text-[var(--j-accent)]" />
-              <span>J.A.R.V.I.S.</span>
+              <NoxIcon className="w-4 h-4" />
+              <span>N.O.X</span>
             </button>
           </div>
         </section>
@@ -387,6 +388,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = React.memo(
         )}
 
         {/* Monthly Net Bar Chart */}
+        <NoxReveal delay={0.05}>
         <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5">
           <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
             <div>
@@ -485,8 +487,10 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = React.memo(
             </div>
           )}
         </article>
+        </NoxReveal>
 
         {/* Recent 3 Trades */}
+        <NoxReveal delay={0.1}>
         <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5">
           <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--j-border)]">
             <h3 className="font-display text-base font-bold text-[var(--j-text)]">
@@ -551,8 +555,10 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = React.memo(
             </div>
           )}
         </article>
+        </NoxReveal>
 
         {/* Quiet Single-Line Discipline Quote */}
+        <NoxReveal delay={0.14}>
         <footer className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-3 flex items-center justify-between gap-3">
           <p className="text-xs text-[var(--j-text-secondary)] italic truncate">
             “{quote.text}” <span className="not-italic text-[var(--j-text-muted)]">— {quote.source}</span>
@@ -576,6 +582,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = React.memo(
             </button>
           </div>
         </footer>
+        </NoxReveal>
       </div>
     );
   }

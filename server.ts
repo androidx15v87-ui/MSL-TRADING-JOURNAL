@@ -72,7 +72,7 @@ const VALID_RESPONSE_STYLES = new Set<ResponseStyleId>(['concise', 'balanced', '
 
 const chatRateBuckets = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 45;
+const RATE_LIMIT_MAX_REQUESTS = 120;
 
 function checkChatRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -290,7 +290,7 @@ const TOOLS_BY_NAME = new Map<string, FunctionDeclaration>(
 let lastUpstreamWarmAt = 0;
 async function warmUpstreamGemini(): Promise<void> {
   const now = Date.now();
-  if (now - lastUpstreamWarmAt < 35000) return;
+  if (now - lastUpstreamWarmAt < 12000) return;
   lastUpstreamWarmAt = now;
   try {
     await fetch('https://generativelanguage.googleapis.com/', {
@@ -413,19 +413,19 @@ function shouldUseWebSearch(messages: IncomingMessage[], explicitWebSearch?: boo
   if (!text) return false;
 
   const asksRealtimeMarketOrWeb =
-    /\b(news|headline|headlines|cpi|nfp|non-?farm|pce|gdp|fomc|fed\b|powell|ecb|boe|boj|rate decision|interest rate|treasury yields?|bond yields?|dxy|spot price|live price|current price|forecast|economic calendar|catalyst|search the web|look up online|check online|web search)\b/.test(
+    /\b(latest news|breaking news|today's news|news today|headlines?|cpi|nfp|non-?farm|pce|gdp|fomc|fed\b|powell|ecb|boe|boj|rate decision|spot price|live price|current price|economic calendar|search the web|look up online|check online|web search)\b/.test(
       text
     );
   if (!asksRealtimeMarketOrWeb) return false;
 
-  const purePersonalJournalQuery =
-    /\b(my trades|my journal|my win rate|my pnl|my stats|my drawdown|my equity|my sessions?|my setups?|my models?|how did i trade|log a trade|log this trade|open analytics|open journal)\b/.test(
+  const purePersonalOrMathQuery =
+    /\b(my trades|my journal|my win rate|my pnl|my stats|my drawdown|my equity|my sessions?|my setups?|my models?|how did i trade|log a trade|log this trade|open analytics|open journal|risk sanity check|lot size|position size|pip value|calculate risk)\b/.test(
       text
     ) &&
-    !/\b(news|cpi|nfp|pce|fomc|fed\b|ecb|boe|boj|headline|calendar|search the web|look up online|spot price|live price|current price|forecast)\b/.test(
+    !/\b(news|cpi|nfp|pce|fomc|fed\b|ecb|boe|boj|headline|search the web|look up online|spot price|live price|current price|forecast)\b/.test(
       text
     );
-  return !purePersonalJournalQuery;
+  return !purePersonalOrMathQuery;
 }
 
 function getAiClient(apiVersion?: 'v1alpha'): GoogleGenAI | null {
@@ -500,7 +500,10 @@ function buildSystemInstruction(
   const modelTier: ModelTierId = options?.modelTier || 'balanced';
   const hasTools = Boolean(options?.hasTools);
   const hasWebSearch = Boolean(options?.hasWebSearch);
-  const utcNow = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  // Use day-level stamp when web search is off to keep the system prefix cache-stable across turns
+  const utcNow = hasWebSearch
+    ? new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+    : new Date().toISOString().slice(0, 10) + ' UTC';
 
   const styleGuide =
     responseStyle === 'concise'
@@ -509,8 +512,60 @@ function buildSystemInstruction(
       ? 'Response Style — Detailed: Thorough structured analysis covering evidence, assumptions, calculations, edge cases, trade-offs, and actionable next steps.'
       : 'Response Style — Balanced: Match depth cleanly to task complexity—concise for quick questions, structured sections/tables for analytical or planning tasks.';
 
+  // Ultra-lean prompt for Fast mode (~85% fewer system tokens => lowest TTFT)
+  const needsFullRules =
+    modelTier === 'deep' ||
+    assistantMode === 'msl' ||
+    assistantMode === 'strategic' ||
+    assistantMode === 'research' ||
+    assistantMode === 'coding';
+
+  if (modelTier === 'fast' && !needsFullRules) {
+    return [
+      'You are N.O.X, a calm, sharp, objective assistant inside MSL Trading Journal.',
+      responseStyle === 'detailed'
+        ? 'Answer thoroughly and clearly with clean Markdown.'
+        : 'Lead with the direct answer. Zero fluff, concise and precise.',
+      hasTools ? 'Execute requested app actions concisely.' : '',
+      hasWebSearch ? 'Use live search facts; never invent links.' : '',
+      options?.projectContext
+        ? `Project (${String(options.projectName || 'Active').slice(0, 60)}): ${options.projectContext.slice(0, 600)}`
+        : '',
+      journalContext
+        ? `Ground personal trade claims strictly in Snapshot below; never invent stats.\n--- SNAPSHOT ---\n${journalContext}\n--- END ---`
+        : 'No journal snapshot active; never invent personal trade stats.',
+      `UTC: ${utcNow}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  // Lean prompt for Balanced general/study chats (stable static prefix for implicit KV-cache reuse)
+  if (!needsFullRules) {
+    return [
+      'You are N.O.X, a calm, analytical, composed intelligence system inside MSL Trading Journal.',
+      'Tone: precise, objective, direct, zero hype or fluff, no unnecessary emojis.',
+      MODE_INSTRUCTIONS[assistantMode],
+      styleGuide,
+      journalContext
+        ? 'Ground every journal claim strictly in Snapshot (Missed excluded from realized PnL); cite exact metrics/Trade IDs when present.'
+        : 'No journal snapshot active; never invent personal trade stats.',
+      hasWebSearch ? 'Live web search active: cite verified facts only.' : '',
+      hasTools ? 'App control tools available: run only when explicitly asked, confirm concisely.' : '',
+      options?.projectContext
+        ? `--- PROJECT: ${String(options.projectName || 'Untitled').slice(0, 80)} ---\n${options.projectContext.slice(0, 1200)}\n--- END ---`
+        : '',
+      journalContext
+        ? `--- JOURNAL SNAPSHOT ---\n${journalContext}\n--- END SNAPSHOT ---`
+        : '',
+      `UTC: ${utcNow}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
   return [
-    `You are J.A.R.V.I.S. — a calm, highly analytical personal intelligence system integrated inside MSL Trading Journal (Current UTC: ${utcNow}).`,
+    'You are N.O.X — a calm, highly analytical personal intelligence system integrated inside MSL Trading Journal.',
     'PERSONALITY & TONE:',
     '- Analytical, strategically minded, calm, composed, logical, objective, observant, precise, and efficient.',
     '- Confident without arrogance; skeptical when evidence is weak or incomplete; subtle dry wit only when natural.',
@@ -549,6 +604,7 @@ function buildSystemInstruction(
     journalContext
       ? `--- JOURNAL SNAPSHOT ---\n${journalContext}\n--- END SNAPSHOT ---`
       : '',
+    `Current UTC: ${utcNow}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -619,7 +675,7 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
     return {
       status: 429,
-      message: 'J.A.R.V.I.S. is temporarily busy across model lanes. Please retry shortly.',
+      message: 'N.O.X is temporarily busy across model lanes. Please retry shortly.',
     };
   }
   if (
@@ -631,7 +687,7 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   ) {
     return {
       status: 503,
-      message: 'J.A.R.V.I.S. is experiencing temporary upstream demand. Please tap Retry.',
+      message: 'N.O.X is experiencing temporary upstream demand. Please tap Retry.',
     };
   }
   if (lower.includes('not_found') || lower.includes('404')) {
@@ -1085,7 +1141,7 @@ async function startServer() {
     res.json({
       ok: true,
       version: APP_VERSION,
-      assistant: 'J.A.R.V.I.S.',
+      assistant: 'N.O.X',
       liteModel: LITE_MODEL_NAME,
       fastModel: FAST_MODEL_NAME,
       deepModel: HYDROGEN_MODEL_NAME,
@@ -1161,9 +1217,22 @@ async function startServer() {
       typeof body?.projectContext === 'string' && body.projectContext.trim()
         ? body.projectContext.trim().slice(0, 2000)
         : undefined;
+    const lastUserRaw = [...messages].reverse().find((m) => m.role === 'user')?.text || '';
+    const needsFullJournalContext =
+      isDeep ||
+      /\b(my|trade|trades|journal|win\s*rate|pnl|p&l|stats|statistics|drawdown|equity|expectancy|profit\s*factor|session|sessions|setup|setups|model|models|playbook|checklist|calendar|account|accounts|streak|tag|tags|label|labels|audit|review|debrief|log|update|delete|edit|compare|best|worst|leak)\b/i.test(
+        lastUserRaw
+      );
+    const maxJournalChars = needsFullJournalContext
+      ? isDeep
+        ? 10000
+        : modelTier === 'fast'
+        ? 3500
+        : 6500
+      : 1200;
     const journalContext =
       typeof body?.journalContext === 'string' && body.journalContext.trim()
-        ? body.journalContext.slice(0, 12000)
+        ? body.journalContext.slice(0, maxJournalChars)
         : undefined;
 
     const speakSync = Boolean(body?.speakSync);
@@ -1271,9 +1340,9 @@ async function startServer() {
 
     const contents: Content[] = buildContents(
       messages,
-      isDeep ? 12 : 6,
+      isDeep ? 12 : modelTier === 'fast' ? 4 : 6,
       isDeep ? 2 : 1,
-      isDeep ? 2000 : 1000
+      isDeep ? 2000 : modelTier === 'fast' ? 450 : 800
     );
     let compactContentsCache: Content[] | null = null;
     const getPassContents = (pass: number): Content[] => {
@@ -1415,67 +1484,105 @@ async function startServer() {
     };
 
     const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.text || '';
-    const isComplexOrQuantPrompt =
+    const trimmedUserMsg = lastUserMsg.trim();
+    const isTrivialQuickPrompt =
+      !hasRecentImages &&
+      !useWebSearch &&
+      !hasTools &&
+      trimmedUserMsg.length > 0 &&
+      trimmedUserMsg.length <= 64 &&
+      !/\b(audit|diagnose|strategy|playbook|expectancy|drawdown|profit\s*factor|compare|stress\s*test|risk\s*sanity|code|script|pine|mql|python|sql|explain|why)\b/i.test(
+        trimmedUserMsg
+      );
+    const requiresHeavyReasoning =
       hasRecentImages ||
       useWebSearch ||
-      lastUserMsg.length > 160 ||
-      /\b(pine\s*script|mql[45]?|python|typescript|javascript|code|script|function|algorithm|regex|sql|liquidity|order\s*block|fvg|poi|chart|screenshot|audit|diagnose|expectancy|profit\s*factor|tilt|drawdown|edge|leak|strategy|playbook|stress\s*test|compare|explain\s+why)\b/i.test(
+      lastUserMsg.length > 600 ||
+      /\b(pine\s*script|mql[45]?|python|typescript|javascript|sql|regex|algorithm|stress\s*test|multi-?variable|deep\s*audit)\b/i.test(
         lastUserMsg
       );
+    const isComplexOrQuantPrompt =
+      requiresHeavyReasoning ||
+      lastUserMsg.length > 320 ||
+      /\b(code|script|function|screenshot|audit|diagnose|expectancy|profit\s*factor|drawdown|risk\s*sanity|tilt)\b/i.test(
+        lastUserMsg
+      );
+    const fastOutputCap =
+      responseStyle === 'detailed' || isDeep
+        ? undefined
+        : modelTier === 'fast'
+        ? 750
+        : responseStyle === 'concise'
+        ? 650
+        : undefined;
 
     const baseCandidates: Array<{ model: string; level: ThinkingLevel; timeoutMs: number }> = isDeep
       ? [
           {
             model: HYDROGEN_MODEL_NAME,
             level: ThinkingLevel.HIGH,
-            timeoutMs: hasRecentImages || useWebSearch ? 20000 : 16500,
+            timeoutMs: hasRecentImages || useWebSearch ? 15000 : 12500,
           },
           {
             model: FAST_MODEL_NAME,
             level: ThinkingLevel.MEDIUM,
-            timeoutMs: hasRecentImages || useWebSearch ? 13000 : 10500,
+            timeoutMs: hasRecentImages || useWebSearch ? 10500 : 9000,
           },
         ]
-      : modelTier === 'fast' && !isComplexOrQuantPrompt
+      : (modelTier === 'fast' && !requiresHeavyReasoning) ||
+        (modelTier === 'balanced' && isTrivialQuickPrompt)
       ? [
           {
             model: LITE_MODEL_NAME,
             level: ThinkingLevel.MINIMAL,
-            timeoutMs: 6500,
+            timeoutMs: 4200,
           },
           {
             model: FAST_MODEL_NAME,
             level: ThinkingLevel.LOW,
-            timeoutMs: 9000,
+            timeoutMs: 6800,
           },
         ]
-      : isComplexOrQuantPrompt || assistantMode === 'strategic' || assistantMode === 'coding' || assistantMode === 'msl'
+      : requiresHeavyReasoning || assistantMode === 'coding'
       ? [
+          {
+            model: HYDROGEN_MODEL_NAME,
+            level: ThinkingLevel.MEDIUM,
+            timeoutMs: hasRecentImages || useWebSearch ? 12000 : 10000,
+          },
           {
             model: FAST_MODEL_NAME,
             level: ThinkingLevel.MEDIUM,
-            timeoutMs: hasRecentImages || useWebSearch ? 14000 : 11000,
+            timeoutMs: hasRecentImages || useWebSearch ? 10000 : 8500,
+          },
+        ]
+      : isComplexOrQuantPrompt
+      ? [
+          {
+            model: FAST_MODEL_NAME,
+            level: ThinkingLevel.LOW,
+            timeoutMs: 7500,
           },
           {
-            model: HYDROGEN_MODEL_NAME,
-            level: ThinkingLevel.LOW,
-            timeoutMs: hasRecentImages || useWebSearch ? 14000 : 11000,
+            model: LITE_MODEL_NAME,
+            level: ThinkingLevel.MINIMAL,
+            timeoutMs: 5000,
           },
         ]
       : [
           {
             model: FAST_MODEL_NAME,
             level: ThinkingLevel.LOW,
-            timeoutMs: 9000,
+            timeoutMs: 7000,
           },
           {
-            model: HYDROGEN_MODEL_NAME,
-            level: ThinkingLevel.LOW,
-            timeoutMs: 10500,
+            model: LITE_MODEL_NAME,
+            level: ThinkingLevel.MINIMAL,
+            timeoutMs: 4500,
           },
         ];
 
-    const retryBackoffs = [0, 30, 100];
+    const retryBackoffs = [0, 25, 60];
     let allowWebSearchThisRequest = useWebSearch;
 
     try {
@@ -1505,6 +1612,162 @@ async function startServer() {
         const orderedCandidates = orderByHealth(baseCandidates);
         const passContents = getPassContents(pass);
 
+        // Speculative hedged first-token race for tool-free, non-search, non-deep turns on pass 0.
+        // Starts primary immediately; if no first token arrives within hedgeDelayMs, launches backup
+        // in parallel and locks onto whichever emits first (canceling the slower stream).
+        const canHedge =
+          pass === 0 &&
+          !hasTools &&
+          !allowWebSearchThisRequest &&
+          orderedCandidates.length >= 2 &&
+          isModelHealthy(orderedCandidates[1].model);
+
+        if (canHedge) {
+          const isShortGeneralBalanced =
+            !isDeep &&
+            !isComplexOrQuantPrompt &&
+            (assistantMode === 'general' || assistantMode === 'study') &&
+            lastUserMsg.trim().length <= 120;
+          const hedgeDelayMs = isDeep
+            ? 4500
+            : modelTier === 'fast' || isShortGeneralBalanced
+            ? 0
+            : 400;
+          const hedgeInstruction = getPassInstruction(0, false);
+          let winnerIdx: number | null = null;
+          let hedgeError: unknown = null;
+          const iterators: Array<AsyncIterator<{ text?: string }> | null> = [null, null];
+          let cancelHedgeTimer: (() => void) | null = null;
+          let slowTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+            if (winnerIdx === null && !res.writableEnded && !clientClosed) {
+              sendEvent({
+                type: 'status',
+                status: hasRecentImages ? 'Inspecting chart structure…' : 'Analyzing context…',
+              });
+            }
+          }, 550);
+
+          const startLane = async (idx: 0 | 1): Promise<boolean> => {
+            const cand = orderedCandidates[idx];
+            try {
+              const stream = await withTimeout(
+                ai.models.generateContentStream({
+                  model: cand.model,
+                  contents: passContents,
+                  config: {
+                    systemInstruction: hedgeInstruction,
+                    thinkingConfig: { thinkingLevel: cand.level },
+                    ...(fastOutputCap ? { maxOutputTokens: fastOutputCap } : {}),
+                  },
+                }),
+                cand.timeoutMs,
+                cand.model
+              );
+              if (res.writableEnded || clientClosed || (winnerIdx !== null && winnerIdx !== idx)) {
+                void stream[Symbol.asyncIterator]().return?.(undefined).catch(() => {});
+                return false;
+              }
+              const it = stream[Symbol.asyncIterator]();
+              iterators[idx] = it;
+
+              while (true) {
+                if (res.writableEnded || clientClosed || (winnerIdx !== null && winnerIdx !== idx)) {
+                  void it.return?.(undefined).catch(() => {});
+                  return false;
+                }
+                const nextResult = await withTimeout(
+                  it.next(),
+                  winnerIdx === idx ? 15000 : cand.timeoutMs,
+                  `${cand.model} chunk`
+                );
+                if (nextResult.done) break;
+                const text = nextResult.value?.text;
+                if (!text) continue;
+
+                if (winnerIdx === null) {
+                  winnerIdx = idx;
+                  if (slowTimer) {
+                    clearTimeout(slowTimer);
+                    slowTimer = undefined;
+                  }
+                  cancelHedgeTimer?.();
+                  const other = idx === 0 ? 1 : 0;
+                  void iterators[other]?.return?.(undefined).catch(() => {});
+                  activeModel = cand.model;
+                } else if (winnerIdx !== idx) {
+                  void it.return?.(undefined).catch(() => {});
+                  return false;
+                }
+
+                streamedText += text;
+                pushDelta(text);
+              }
+
+              if (winnerIdx === idx) {
+                modelCooldownUntil.delete(cand.model);
+                return true;
+              }
+              return false;
+            } catch (err) {
+              hedgeError = err;
+              if (winnerIdx === null && isRetryableModelError(err)) {
+                markModelCooldown(cand.model, err);
+              }
+              if (winnerIdx === idx) {
+                throw err;
+              }
+              return false;
+            }
+          };
+
+          let triggerBackup!: () => void;
+          const backupSignal = new Promise<void>((resolve) => {
+            triggerBackup = resolve;
+          });
+          const hedgeTimer = setTimeout(triggerBackup, hedgeDelayMs);
+          cancelHedgeTimer = () => {
+            clearTimeout(hedgeTimer);
+            triggerBackup();
+          };
+
+          const p0 = startLane(0).catch((err) => {
+            if (winnerIdx === 0) throw err;
+            cancelHedgeTimer?.();
+            return false;
+          });
+
+          const p1 = backupSignal.then(() => {
+            if (winnerIdx !== null || res.writableEnded || clientClosed) return false;
+            return startLane(1).catch((err) => {
+              if (winnerIdx === 1) throw err;
+              return false;
+            });
+          });
+
+          try {
+            const [r0, r1] = await Promise.all([p0, p1]);
+            if (slowTimer) {
+              clearTimeout(slowTimer);
+              slowTimer = undefined;
+            }
+            cancelHedgeTimer?.();
+            if (r0 || r1 || res.writableEnded || clientClosed) {
+              if (r0 || r1) succeeded = true;
+              break;
+            }
+            if (hedgeError) lastErr = hedgeError;
+          } catch (err) {
+            if (slowTimer) {
+              clearTimeout(slowTimer);
+              slowTimer = undefined;
+            }
+            cancelHedgeTimer?.();
+            lastErr = err;
+            if (streamedText) throw err;
+          }
+          continue;
+        }
+
         for (const candidate of orderedCandidates) {
           if (res.writableEnded || clientClosed) break;
 
@@ -1529,7 +1792,7 @@ async function startServer() {
                     : 'Analyzing context…',
                 });
               }
-            }, 650);
+            }, 550);
 
             const stream1 = await withTimeout(
               ai.models.generateContentStream({
@@ -1538,8 +1801,14 @@ async function startServer() {
                 config: {
                   systemInstruction: passInstruction,
                   thinkingConfig: {
-                    thinkingLevel: pass >= 2 && !isDeep ? ThinkingLevel.LOW : candidate.level,
+                    thinkingLevel:
+                      pass >= 1 && !isDeep
+                        ? candidate.model === LITE_MODEL_NAME
+                          ? ThinkingLevel.MINIMAL
+                          : ThinkingLevel.LOW
+                        : candidate.level,
                   },
+                  ...(fastOutputCap && pass === 0 ? { maxOutputTokens: fastOutputCap } : {}),
                   ...(passTools ? { tools: passTools } : {}),
                   ...(passUseHybrid
                     ? { toolConfig: { includeServerSideToolInvocations: true } }
@@ -1831,7 +2100,7 @@ async function startServer() {
       typeof body?.defaultMarket === 'string' ? body.defaultMarket.trim().slice(0, 40) : '';
 
     const promptText = [
-      'You are J.A.R.V.I.S., an analytical MSL (Market Structure + Liquidity) trading assistant.',
+      'You are N.O.X, an analytical MSL (Market Structure + Liquidity) trading assistant.',
       'Inspect this trade chart / execution screenshot carefully and extract ONLY what is clearly supported by the image and optional trader note.',
       'Do NOT fabricate exact prices, P&L, or confirmations you cannot see.',
       'Return a single strict JSON object matching this exact schema:',
@@ -2011,7 +2280,7 @@ async function startServer() {
     });
 
     const promptText = [
-      'You are J.A.R.V.I.S., a calm, razor-sharp analytical trading performance coach.',
+      'You are N.O.X, a calm, razor-sharp analytical trading performance coach.',
       `Produce a concise executive performance debrief for the period: ${periodLabel}.`,
       journalName ? `Journal: ${journalName}` : '',
       `Primary unit: ${unit}`,

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bot,
   Calendar,
   CheckCircle2,
   ChevronLeft,
@@ -12,6 +11,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { NoxIcon } from './NoxIcon';
 import {
   formatDate,
   formatTime,
@@ -234,8 +234,8 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 onClick={() => onAskJarvisAudit(trade)}
                 className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--j-accent-border)] bg-[var(--j-accent-soft)] px-4 text-xs sm:text-sm font-semibold text-[var(--j-text)] hover:opacity-90 transition"
               >
-                <Bot className="w-4 h-4 text-[var(--j-accent)]" />
-                <span>Ask J.A.R.V.I.S. to audit this trade</span>
+                <NoxIcon className="w-4 h-4" />
+                <span>Ask N.O.X to audit this trade</span>
               </button>
             )}
 

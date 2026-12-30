@@ -6,6 +6,7 @@ import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { extractTradeFromScreenshot } from '../lib/aiClient';
 import { localDateTime, type DailyGuardrailStatus } from '../lib/calculations';
 import { compressImageFile } from '../lib/db';
+import { PositionSizer } from './PositionSizer';
 import type {
   CustomField,
   CustomFieldValue,
@@ -142,10 +143,6 @@ export const TradeModal: React.FC<TradeModalProps> = ({
   // Collapsible Position Size & Risk Calculator
   const [sizerOpen, setSizerOpen] = useState(false);
   const [checklistOpen, setChecklistOpen] = useState(false);
-  const [accountBalance, setAccountBalance] = useState('10000');
-  const [riskPct, setRiskPct] = useState('1');
-  const [stopDistance, setStopDistance] = useState('20');
-  const [valuePerUnit, setValuePerUnit] = useState('10');
 
   const addTagsFromString = useCallback((raw: string) => {
     const parts = raw
@@ -215,11 +212,6 @@ export const TradeModal: React.FC<TradeModalProps> = ({
     const defaultPnlUnit = settings?.defaultPnlUnit || 'r';
     const defaultRiskUnit = settings?.defaultRiskUnit || 'r';
     const defaultCurrency = activeJournal?.currency || settings?.currency || 'R';
-    if (activeJournal?.startingBalance && activeJournal.startingBalance > 0) {
-      setAccountBalance(String(activeJournal.startingBalance));
-    } else {
-      setAccountBalance('');
-    }
     const source = trade || draftTemplate;
     if (trade) {
       setDate(trade.date.slice(0, 16));
@@ -303,19 +295,6 @@ export const TradeModal: React.FC<TradeModalProps> = ({
     }
     return combined;
   }, [existingTags]);
-
-  const sizerCalculations = useMemo(() => {
-    const bal = Math.max(0, Number(accountBalance || 0));
-    const pct = Math.max(0, Number(riskPct || 0));
-    const stop = Math.max(0, Number(stopDistance || 0));
-    const unitVal = Math.max(0, Number(valuePerUnit || 0));
-    const dollarRisk = (bal * pct) / 100;
-    const positionSize = stop > 0 && unitVal > 0 ? dollarRisk / (stop * unitVal) : 0;
-    return {
-      dollarRisk,
-      positionSize,
-    };
-  }, [accountBalance, riskPct, stopDistance, valuePerUnit]);
 
   const checklistData = useMemo(() => {
     const src = playbook || DEFAULT_PLAYBOOK;
@@ -962,20 +941,35 @@ export const TradeModal: React.FC<TradeModalProps> = ({
             {/* Flexible Risk with Unit Toggle */}
             <div className="rounded-xl glass-subcard p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="trade-risk-input" className="text-xs font-medium text-[var(--j-text-secondary)]">
-                  Risk{' '}
-                  <span className="text-[var(--j-accent)]">
-                    (
-                    {riskUnit === 'r'
-                      ? 'R-Ratio'
-                      : riskUnit === 'percent'
-                      ? '%'
-                      : riskUnit === 'money'
-                      ? currency
-                      : 'Value'}
-                    )
-                  </span>
-                </label>
+                <div className="flex items-center gap-2 min-w-0">
+                  <label htmlFor="trade-risk-input" className="text-xs font-medium text-[var(--j-text-secondary)]">
+                    Risk{' '}
+                    <span className="text-[var(--j-accent)]">
+                      (
+                      {riskUnit === 'r'
+                        ? 'R-Ratio'
+                        : riskUnit === 'percent'
+                        ? '%'
+                        : riskUnit === 'money'
+                        ? currency
+                        : 'Value'}
+                      )
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setSizerOpen((v) => !v)}
+                    aria-expanded={sizerOpen}
+                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold border transition ${
+                      sizerOpen
+                        ? 'bg-[var(--j-accent-soft)] border-[var(--j-accent-border)] text-[var(--j-accent)]'
+                        : 'bg-[var(--j-bg)] border-[var(--j-border)] text-[var(--j-text-muted)] hover:text-[var(--j-text)]'
+                    }`}
+                  >
+                    <Calculator className="w-3 h-3" />
+                    <span>Size</span>
+                  </button>
+                </div>
                 <div className="inline-flex rounded-lg bg-[var(--j-bg)]/90 border border-[var(--j-border)] p-0.5">
                   {(
                     [
@@ -1046,13 +1040,36 @@ export const TradeModal: React.FC<TradeModalProps> = ({
             )}
           </div>
 
+          {quickMode && sizerOpen && (
+            <div className="rounded-xl glass-subcard p-3.5 border border-[var(--j-border-strong)]">
+              <PositionSizer
+                title="Risk & lot-size calculator"
+                initialBalance={
+                  activeJournal && Number(activeJournal.startingBalance || 0) > 0
+                    ? Number(activeJournal.startingBalance)
+                    : undefined
+                }
+                currency={currency}
+                pair={pair}
+                dailyGuardrail={dailyGuardrail}
+                onClose={() => setSizerOpen(false)}
+                onApplyRisk={({ riskValue, riskUnit: nextUnit, direction: nextDir }) => {
+                  setRisk(riskValue);
+                  setRiskUnit(nextUnit);
+                  if (nextDir) setDirection(nextDir);
+                  setSizerOpen(false);
+                }}
+              />
+            </div>
+          )}
+
           {quickMode && (
             <button
               type="button"
               onClick={() => setQuickMode(false)}
               className="w-full min-h-[40px] rounded-xl border border-dashed border-[var(--j-border-strong)] bg-[var(--j-surface)] px-3.5 text-xs font-medium text-[var(--j-text-secondary)] hover:text-[var(--j-text)] transition"
             >
-              Add screenshots, AI audit, labels, or risk calculator
+              Add screenshots, AI audit, labels, or playbook checklist
             </button>
           )}
 
@@ -1077,73 +1094,23 @@ export const TradeModal: React.FC<TradeModalProps> = ({
               />
             </button>
             {sizerOpen && (
-              <div className="px-3.5 pb-3.5 pt-2 border-t border-[var(--j-border)] space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-[var(--j-text-muted)]">
-                      Balance ({currency && currency.toUpperCase() !== 'R' ? currency : '$'})
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={accountBalance}
-                      placeholder="10000"
-                      onChange={(e) => setAccountBalance(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums text-[var(--j-text)]"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-[var(--j-text-muted)]">Risk (%)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.1"
-                      value={riskPct}
-                      onChange={(e) => setRiskPct(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums text-[var(--j-text)]"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-[var(--j-text-muted)]">Stop (pips/pts)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={stopDistance}
-                      onChange={(e) => setStopDistance(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums text-[var(--j-text)]"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-[var(--j-text-muted)]">
-                      {currency && currency.toUpperCase() !== 'R' ? currency : '$'}/unit per pip
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={valuePerUnit}
-                      onChange={(e) => setValuePerUnit(e.target.value)}
-                      className="w-full min-h-[38px] rounded-lg glass-input px-2.5 py-1.5 text-xs font-mono tabular-nums text-[var(--j-text)]"
-                    />
-                  </label>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--j-text-secondary)]">
-                  <span className="tabular-nums">
-                    Money risk:{' '}
-                    <strong className="font-mono text-[var(--j-text)]">
-                      {currency && currency.toUpperCase() !== 'R' ? currency : '$'}
-                      {sizerCalculations.dollarRisk.toFixed(2)}
-                    </strong>
-                  </span>
-                  <span className="tabular-nums">
-                    Suggested size:{' '}
-                    <strong className="font-mono text-[var(--j-accent)]">
-                      {sizerCalculations.positionSize.toFixed(2)} lots / units
-                    </strong>
-                  </span>
-                </div>
+              <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[var(--j-border)]">
+                <PositionSizer
+                  initialBalance={
+                    activeJournal && Number(activeJournal.startingBalance || 0) > 0
+                      ? Number(activeJournal.startingBalance)
+                      : undefined
+                  }
+                  currency={currency}
+                  pair={pair}
+                  dailyGuardrail={dailyGuardrail}
+                  onApplyRisk={({ riskValue, riskUnit: nextUnit, direction: nextDir }) => {
+                    setRisk(riskValue);
+                    setRiskUnit(nextUnit);
+                    if (nextDir) setDirection(nextDir);
+                    setSizerOpen(false);
+                  }}
+                />
               </div>
             )}
           </div>
@@ -1425,7 +1392,7 @@ export const TradeModal: React.FC<TradeModalProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--j-text)]">
-                    J.A.R.V.I.S. MSL Audit
+                    N.O.X MSL Audit
                   </span>
                   <span className="rounded-md bg-[var(--j-bg-secondary)]/80 border border-[var(--j-border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--j-text)]">
                     {shotAudit.verdict}

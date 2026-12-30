@@ -19,6 +19,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { AnimatePresence, motion } from 'motion/react';
+import { NOX_EASE, NoxReveal } from '../components/MotionPrimitives';
 import { generateWeeklyDebrief } from '../lib/aiClient';
 import {
   calculateChecklistAdherenceSummary,
@@ -292,14 +294,14 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
         )}
       </div>
 
-      {/* One-Tap Weekly J.A.R.V.I.S. Performance Debrief */}
+      {/* One-Tap Weekly N.O.X Performance Debrief */}
       <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[var(--j-accent)]" />
               <h3 className="font-display text-base font-bold text-[var(--j-text)]">
-                J.A.R.V.I.S. Performance Debrief
+                N.O.X Performance Debrief
               </h3>
             </div>
             <p className="text-xs text-[var(--j-text-secondary)]">
@@ -353,7 +355,16 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
           </p>
         )}
 
+        <AnimatePresence initial={false}>
         {debrief && (
+          <motion.div
+            key="debrief-report"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: NOX_EASE }}
+            className="overflow-hidden"
+          >
           <div className="pt-3 border-t border-[var(--j-border)] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
               <div className="space-y-1">
@@ -434,11 +445,13 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
               </ul>
             </div>
           </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </article>
 
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <NoxReveal delay={0.05} className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <article className="rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-4 sm:p-5">
           <p className="text-xs font-medium text-[var(--j-text-muted)]">Total net</p>
           <p
@@ -496,10 +509,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
             Streak {streakLabel} · Best {stats.bestWinStreak}W
           </p>
         </article>
-      </div>
+      </NoxReveal>
 
       {/* Secondary Edge Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <NoxReveal delay={0.09} className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-[var(--j-border)] bg-[var(--j-surface)] px-4 py-3">
           <p className="text-[11px] text-[var(--j-text-muted)]">Average winner</p>
           <p className="mt-1 font-mono text-base font-bold tabular-nums text-[var(--j-success)]">
@@ -526,7 +539,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = React.memo(({
             {stats.bestSession ? stats.bestSession.name : '—'}
           </p>
         </div>
-      </div>
+      </NoxReveal>
 
       {/* MSL Checklist Adherence Summary */}
       {adherence.scoredTradesCount > 0 && (

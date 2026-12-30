@@ -241,6 +241,40 @@ function findMatchingTrades(
   return `Query-Matched Historical Trades (${matches.length}):\n${rows.join('\n')}`;
 }
 
+function rankMemoriesForPrompt(
+  memories: AIMemoryItem[] | undefined,
+  prompt?: string,
+  limit = 14
+): AIMemoryItem[] {
+  if (!memories || memories.length === 0) return [];
+  const cleanPrompt = String(prompt || '').toLowerCase().trim();
+  if (!cleanPrompt || memories.length <= limit) return memories.slice(0, limit);
+
+  const tokens = Array.from(
+    new Set(
+      cleanPrompt
+        .split(/[^a-z0-9$%+-]+/i)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 3)
+    )
+  );
+  if (tokens.length === 0) return memories.slice(0, limit);
+
+  return [...memories]
+    .map((m, idx) => {
+      const hay = `${m.category} ${m.content}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (hay.includes(tok)) score += 2;
+      }
+      if (m.category === 'rule' || m.category === 'preference') score += 0.5;
+      return { m, score, idx };
+    })
+    .sort((a, b) => b.score - a.score || a.idx - b.idx)
+    .slice(0, limit)
+    .map((x) => x.m);
+}
+
 export function buildJournalContext(
   state: JournalState,
   memories?: AIMemoryItem[],
@@ -261,7 +295,8 @@ export function buildJournalContext(
         lastDefaultRiskUnitCache || 'r',
         lastDefaultCurrCache
       );
-      return matched ? `${cachedBase}\n${matched}` : cachedBase;
+      // Put query-matched trades FIRST so server-side length capping never slices them off
+      return matched ? `${matched}\n${cachedBase}` : cachedBase;
     }
   } else {
     lastLeanCtxValue = '';
@@ -291,9 +326,10 @@ export function buildJournalContext(
     return `- ${t.id} | ${t.date} | ${t.pair} ${t.direction} | ${t.setup}/${t.session} | ${t.result} ${formatTradePnL(t, defaultUnit, defaultCurr)} (risk ${formatTradeRisk(t, defaultRiskUnit, defaultCurr)})${t.model ? ` | model:${t.model}` : ''}${tagsStr ? ` | tags:[${tagsStr}]` : ''}${t.notes ? ` | "${t.notes.slice(0, 50)}"` : ''}`;
   };
 
-  const memoryLines = (memories || [])
-    .slice(0, 24)
-    .map((m) => `- [${m.id}] (${m.category}) ${m.content.slice(0, 140)}`);
+  const rankedMemories = rankMemoriesForPrompt(memories, options?.prompt, useFull ? 14 : 8);
+  const memoryLines = rankedMemories.map(
+    (m) => `- [${m.id}] (${m.category}) ${m.content.slice(0, 140)}`
+  );
 
   const unitBreakdownLine = stats.isMixedUnits
     ? `Unit Breakdown: ${stats.unitBreakdown
@@ -380,7 +416,7 @@ export function buildJournalContext(
       defaultRiskUnit,
       defaultCurr
     );
-    return matched ? `${leanValue}\n${matched}` : leanValue;
+    return matched ? `${matched}\n${leanValue}` : leanValue;
   }
 
   const bySetup = groupPerformance(state.trades, 'setup', unitFilter);
@@ -554,6 +590,40 @@ export function buildJournalContext(
     state.playbook.risk ? `Risk/Targets: ${state.playbook.risk.slice(0, 160)}` : '',
   ].filter(Boolean);
 
+  const scoredChecklistTrades = state.trades.filter(
+    (t) =>
+      t.result !== 'Missed' &&
+      typeof t.checklistTotal === 'number' &&
+      t.checklistTotal > 0 &&
+      typeof t.checklistScore === 'number'
+  );
+  const adherenceLine =
+    scoredChecklistTrades.length >= 2
+      ? (() => {
+          const high = scoredChecklistTrades.filter(
+            (t) => (t.checklistScore || 0) / (t.checklistTotal || 1) >= 0.8
+          );
+          const low = scoredChecklistTrades.filter(
+            (t) => (t.checklistScore || 0) / (t.checklistTotal || 1) < 0.8
+          );
+          const wr = (list: Trade[]) => {
+            const dec = list.filter((t) => t.result === 'Win' || t.result === 'Loss');
+            return dec.length > 0
+              ? `${Math.round((dec.filter((t) => t.result === 'Win').length / dec.length) * 100)}% WR (${dec.length})`
+              : '—';
+          };
+          const avgPct = Math.round(
+            (scoredChecklistTrades.reduce(
+              (s, t) => s + Math.min(1, Math.max(0, (t.checklistScore || 0) / (t.checklistTotal || 1))),
+              0
+            ) /
+              scoredChecklistTrades.length) *
+              100
+          );
+          return `Checklist Adherence: ${avgPct}% avg | ≥80%: ${wr(high)} vs <80%: ${wr(low)}`;
+        })()
+      : '';
+
   const fullValue = [
     memoryBlock,
     traderLine,
@@ -561,6 +631,7 @@ export function buildJournalContext(
     pulseLine,
     unitBreakdownLine,
     streaksLine,
+    adherenceLine,
     riskCreepLine,
     missedLine,
     tiltLine,
@@ -610,7 +681,8 @@ export function buildJournalContext(
     defaultRiskUnit,
     defaultCurr
   );
-  return matched ? `${fullValue}\n${matched}` : fullValue;
+  // Put query-matched trades FIRST so server-side length capping never drops them
+  return matched ? `${matched}\n${fullValue}` : fullValue;
 }
 
 export function generateFollowUpChips(
@@ -658,7 +730,7 @@ let lastPrewarmAt = 0;
 export function prewarmAIConnection(): void {
   if (typeof window === 'undefined') return;
   const now = Date.now();
-  if (now - lastPrewarmAt < 30000) return;
+  if (now - lastPrewarmAt < 15000) return;
   lastPrewarmAt = now;
   void fetch('/api/health?warm=1', { method: 'GET', keepalive: true }).catch(() => {
     lastPrewarmAt = 0;
@@ -726,9 +798,9 @@ export async function streamAIChat(options: {
   const mode = modelTier === 'deep' ? 'deep' : 'fast';
   const webSearch = Boolean(options.webSearch) || options.assistantMode === 'research';
   const speakSync = Boolean(options.speakSync);
-  const maxClientMsgs = modelTier === 'fast' ? 8 : 14;
+  const maxClientMsgs = modelTier === 'fast' ? 4 : modelTier === 'balanced' ? 6 : 12;
   const keepImagesLastN = mode === 'deep' ? 2 : 1;
-  const maxOlderTextChars = mode === 'deep' ? 2200 : 1200;
+  const maxOlderTextChars = modelTier === 'fast' ? 450 : modelTier === 'balanced' ? 800 : 2200;
 
   const sourceMessages =
     options.messages.length > maxClientMsgs
@@ -906,7 +978,7 @@ export async function streamAIChat(options: {
           await new Promise((r) => window.setTimeout(r, 80));
           continue;
         }
-        throw new Error('J.A.R.V.I.S. returned an empty response. Tap Retry to try again.');
+        throw new Error('N.O.X returned an empty response. Tap Retry to try again.');
       }
 
       if (!sawDone && fullText.trim() && !options.signal?.aborted) {
@@ -942,7 +1014,7 @@ export async function streamAIChat(options: {
     }
   }
 
-  throw new Error('Unable to reach J.A.R.V.I.S. Please check your connection and tap Retry.');
+  throw new Error('Unable to reach N.O.X. Please check your connection and tap Retry.');
 }
 
 export function cleanTextForSpeech(markdown: string): string {

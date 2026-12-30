@@ -409,7 +409,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-[var(--j-text)]">Appearance</h3>
             <p className="text-xs text-[var(--j-text-muted)] truncate">
-              Unified obsidian dark or light interface across the journal &amp; J.A.R.V.I.S.
+              Unified obsidian dark or light interface across the journal &amp; N.O.X
             </p>
           </div>
         </div>

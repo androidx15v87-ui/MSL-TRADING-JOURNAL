@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { NOX_EASE } from '../components/MotionPrimitives';
 import {
   calculateStats,
   formatDate,
@@ -297,7 +299,15 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5">
+          <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={viewMonthPrefix}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: NOX_EASE }}
+            className="grid grid-cols-7 gap-1.5"
+          >
             {calendarCells.map((cell) => {
               const isSelected = cell.key === selectedDate;
               const hasExecuted = cell.executedCount > 0;
@@ -384,12 +394,20 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                 </button>
               );
             })}
-          </div>
+          </motion.div>
+          </AnimatePresence>
         </article>
 
         {/* Day Review Panel */}
         <article className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-[var(--j-border)] bg-[var(--j-bg-secondary)] p-5 flex flex-col justify-between">
-          <div>
+          <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={selectedDate}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: NOX_EASE }}
+          >
             <p className="text-[11px] font-medium text-[var(--j-text-muted)] uppercase tracking-wider">
               Day review
             </p>
@@ -464,7 +482,8 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = React.memo(({
                 })
               )}
             </div>
-          </div>
+          </motion.div>
+          </AnimatePresence>
 
           <button
             type="button"

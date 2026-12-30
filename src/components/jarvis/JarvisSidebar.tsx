@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { NoxIcon } from '../NoxIcon';
 import type { AIConversation, AIProject, AISectionId } from '../../types/journal';
 
 interface JarvisSidebarProps {
@@ -74,8 +75,9 @@ const SidebarBody: React.FC<JarvisSidebarProps & { isMobile?: boolean }> = ({
   return (
     <div className="flex flex-col h-full bg-[var(--j-bg-secondary)]">
       <div className="px-3.5 pt-3.5 pb-3 border-b border-[var(--j-border)] flex items-center justify-between gap-2">
-        <span className="font-display text-xs font-bold tracking-[0.18em] uppercase text-[var(--j-text)]">
-          J.A.R.V.I.S.
+        <span className="inline-flex items-center gap-2 font-display text-xs font-bold tracking-[0.18em] uppercase text-[var(--j-text)]">
+          <NoxIcon className="w-5 h-5" />
+          <span>N.O.X</span>
         </span>
         {isMobile && onCloseMobile ? (
           <button
@@ -103,7 +105,7 @@ const SidebarBody: React.FC<JarvisSidebarProps & { isMobile?: boolean }> = ({
       </div>
 
       {/* Primary Workspace Navigation */}
-      <nav aria-label="J.A.R.V.I.S. sections" className="p-2.5 space-y-0.5 border-b border-[var(--j-border)]">
+      <nav aria-label="N.O.X sections" className="p-2.5 space-y-0.5 border-b border-[var(--j-border)]">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = section === item.id;
@@ -165,7 +167,7 @@ const SidebarBody: React.FC<JarvisSidebarProps & { isMobile?: boolean }> = ({
             onChange={(e) => onThreadSearchChange(e.target.value)}
             placeholder="Search conversations…"
             aria-label="Search conversations"
-            className="w-full rounded-lg bg-[var(--j-surface)] border border-[var(--j-border)] pl-8 pr-2.5 py-1.5 text-xs text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] focus:outline-none focus:border-[var(--j-accent)]"
+            className="w-full rounded-lg bg-[var(--j-surface)] border border-[var(--j-border)] pl-8 pr-2.5 py-1.5 text-xs text-[var(--j-text)] placeholder:text-[var(--j-text-muted)] outline-none focus:outline-none focus-visible:outline-none focus:border-[var(--j-accent)]"
           />
         </div>
 

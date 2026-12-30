@@ -7,7 +7,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { NOX_EASE } from './components/MotionPrimitives';
 import { AppLockScreen } from './components/AppLockScreen';
 import { ConfirmModal } from './components/ConfirmModal';
 import { CsvImportModal } from './components/CsvImportModal';
@@ -1492,7 +1493,7 @@ export default function App() {
             }
             const label = `Logged ${newTrade.pair} ${newTrade.direction} (${newTrade.result} ${formatTradePnL(newTrade)})`;
             results.push({ name: action.name, label, ok: true });
-            showToast(`J.A.R.V.I.S.: ${label}`);
+            showToast(`N.O.X: ${label}`);
           } else if (action.name === 'update_trade') {
             const targetId = String(action.args.tradeId || '').trim();
             const existing = stateRef.current.trades.find((t) => t.id === targetId);
@@ -1552,7 +1553,7 @@ export default function App() {
             }
             const label = `Updated ${updated.pair} (${updated.result} ${formatTradePnL(updated)})`;
             results.push({ name: action.name, label, ok: true });
-            showToast(`J.A.R.V.I.S.: ${label}`);
+            showToast(`N.O.X: ${label}`);
           } else if (action.name === 'delete_trade') {
             const targetId = String(action.args.tradeId || '').trim();
             const existing = stateRef.current.trades.find((t) => t.id === targetId);
@@ -1574,7 +1575,7 @@ export default function App() {
             }
             const label = `Deleted ${existing.pair} (${formatTradePnL(existing)})`;
             results.push({ name: action.name, label, ok: true });
-            showToast(`J.A.R.V.I.S.: ${label}`);
+            showToast(`N.O.X: ${label}`);
           } else if (action.name === 'create_trading_model') {
             const newModel: TradingModel = {
               id: generateId(),
@@ -1594,7 +1595,7 @@ export default function App() {
               label: `Saved model "${newModel.name}"`,
               ok: true,
             });
-            showToast(`J.A.R.V.I.S.: Saved model "${newModel.name}"`);
+            showToast(`N.O.X: Saved model "${newModel.name}"`);
           } else if (action.name === 'update_playbook') {
             const currentPb = stateRef.current.playbook;
             const nextPlaybook: Playbook = {
@@ -1618,7 +1619,7 @@ export default function App() {
               label: 'Updated Playbook',
               ok: true,
             });
-            showToast('J.A.R.V.I.S.: Playbook updated.');
+            showToast('N.O.X: Playbook updated.');
           } else if (action.name === 'update_session_alarm') {
             const alarmName = String(action.args.name || '').trim();
             const currentAlarms = stateRef.current.alarms;
@@ -1666,7 +1667,7 @@ export default function App() {
               label: `Alarm "${alarmName}" updated`,
               ok: true,
             });
-            showToast(`J.A.R.V.I.S.: Alarm "${alarmName}" updated.`);
+            showToast(`N.O.X: Alarm "${alarmName}" updated.`);
           } else if (action.name === 'cycle_motivational_quote') {
             handleCycleQuote();
             results.push({
@@ -1744,7 +1745,7 @@ export default function App() {
                 label: 'Reset all playbook checks',
                 ok: true,
               });
-              showToast('J.A.R.V.I.S.: Playbook checklist reset.');
+              showToast('N.O.X: Playbook checklist reset.');
             } else {
               const sectionPairs: Array<{ scope: string; label: string; raw: string }> = [
                 { scope: 'pb-core', label: 'core narrative', raw: currentState.playbook.core },
@@ -1792,7 +1793,7 @@ export default function App() {
                   ? `Checked off ${touched} playbook criterion${touched === 1 ? '' : 'a'}`
                   : `Unchecked ${touched} playbook criterion${touched === 1 ? '' : 'a'}`;
               results.push({ name: action.name, label, ok: true });
-              showToast(`J.A.R.V.I.S.: ${label}.`);
+              showToast(`N.O.X: ${label}.`);
             }
           } else if (action.name === 'set_journal_units') {
             const cur = stateRef.current.settings;
@@ -1824,7 +1825,7 @@ export default function App() {
               label: `Updated units (${unitSummary})`,
               ok: true,
             });
-            showToast(`J.A.R.V.I.S.: Units set (${unitSummary}).`);
+            showToast(`N.O.X: Units set (${unitSummary}).`);
           }
         } catch {
           results.push({
@@ -2009,7 +2010,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {/* Entry Animation */}
       <AnimatePresence>
         {showSplash && (
@@ -2101,9 +2102,9 @@ export default function App() {
               {activePage !== 'ai' && (
                 <motion.div
                   key={activePage}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.08, ease: 'easeOut' }}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: NOX_EASE }}
                 >
                   {activePage === 'dashboard' && (
                     <OverviewScreen
@@ -2385,6 +2386,6 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
-    </>
+    </MotionConfig>
   );
 }
